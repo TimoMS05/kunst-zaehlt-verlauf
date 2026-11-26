@@ -49,6 +49,7 @@ bool displayGefunden = true;
 // ---------- Zustand ----------
 long angezeigteZahl = -1;          // -1 = noch keine Zahl bekommen
 String status = "starte ...";
+String wlanHinweis = "kein WLAN";  // genauere Meldung, wenn das WLAN nicht klappt
 unsigned long letzteAbfrageMs = 0;
 
 
@@ -102,6 +103,20 @@ bool verbindeWlan() {
     return true;
   }
   Serial.println("WLAN nicht erreichbar");
+
+  // Diagnose: Ist der Hotspot überhaupt zu sehen?
+  // Der ESP32 kann nur 2,4-GHz-WLAN. Ein Handy-Hotspot im 5-GHz-Band ist für ihn unsichtbar.
+  WiFi.disconnect();
+  int anzahl = WiFi.scanNetworks();
+  bool gefunden = false;
+  for (int i = 0; i < anzahl; i++) {
+    if (WiFi.SSID(i) == WLAN_NAME) gefunden = true;
+  }
+  WiFi.scanDelete();
+  Serial.print(anzahl);
+  Serial.print(" WLANs sichtbar, Hotspot ");
+  Serial.println(gefunden ? "gefunden (Passwort pruefen)" : "NICHT gefunden (2,4 GHz einstellen)");
+  wlanHinweis = gefunden ? "WLAN-Passwort falsch?" : "WLAN fehlt: 2,4 GHz?";
   return false;
 }
 
@@ -173,7 +188,7 @@ void loop() {
   if (strlen(API_URL) == 0) {
     status = "API_URL fehlt";
   } else if (!verbindeWlan()) {
-    status = "kein WLAN";
+    status = wlanHinweis;
   } else {
     long neu = holeAnzahl();
     if (neu < 0) {
