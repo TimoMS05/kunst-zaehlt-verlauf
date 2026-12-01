@@ -116,7 +116,13 @@ bool verbindeWlan() {
   Serial.print(anzahl);
   Serial.print(" WLANs sichtbar, Hotspot ");
   Serial.println(gefunden ? "gefunden (Passwort pruefen)" : "NICHT gefunden (2,4 GHz einstellen)");
-  wlanHinweis = gefunden ? "WLAN-Passwort falsch?" : "WLAN fehlt: 2,4 GHz?";
+  if (!gefunden) {
+    wlanHinweis = "WLAN fehlt: 2,4 GHz?";
+  } else if (strlen(WLAN_PASSWORT) == 0) {
+    wlanHinweis = "Verbindung scheitert";   // offenes WLAN: am Passwort kann es nicht liegen
+  } else {
+    wlanHinweis = "WLAN-Passwort falsch?";
+  }
   return false;
 }
 
