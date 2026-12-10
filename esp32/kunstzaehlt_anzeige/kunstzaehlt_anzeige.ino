@@ -3,8 +3,9 @@
 // ---------------------------------------------------------------------
 // Was macht dieser Sketch?
 //  - Verbindet sich mit einem WLAN mit Internet (z. B. Handy-Hotspot).
-//  - Fragt alle 15 Sekunden beim IONOS-Server die Gesamtzahl der Scans ab
-//    (server/api.php, Adresse ...api.php?aktion=anzahl).
+//  - Fragt alle 15 Sekunden beim IONOS-Server die Zahl der Scans ab
+//    (server/api.php, Adresse ...api.php?aktion=anzahl&station=2).
+//    Welche Station gezählt wird, steht unten bei STATION_ID (0 = alle).
 //  - Zeigt die Zahl groß auf dem OLED-Display. Steigt sie, blinkt die LED grün.
 //  - Unten im Display steht der Zustand: "online", "kein WLAN", "Serverfehler".
 //
@@ -36,6 +37,7 @@
 
 // ---------- Einstellungen ----------
 const unsigned long ABFRAGE_ALLE_MS = 15000;   // alle 15 Sekunden nachfragen
+const int STATION_ID = 2;   // nur Scans dieser Station zeigen (2 = Giant Pool Balls), 0 = alle Stationen
 
 // ---------- Display ----------
 #define SCREEN_WIDTH 128
@@ -135,6 +137,7 @@ long holeAnzahl() {
 
   HTTPClient http;
   String url = String(API_URL) + "?aktion=anzahl";
+  if (STATION_ID > 0) url += "&station=" + String(STATION_ID);
   if (!http.begin(client, url)) return -1;
 
   // Falls der Server weiterleitet (z. B. http -> https), der Weiterleitung folgen
@@ -202,8 +205,8 @@ void loop() {
     } else {
       if (angezeigteZahl >= 0 && neu > angezeigteZahl) kurzBlinken(0, 40, 0);   // neuer Besuch
       angezeigteZahl = neu;
-      status = "online";
-      Serial.print("Scans gesamt: ");
+      status = (STATION_ID > 0) ? "online - Station " + String(STATION_ID) : String("online - alle");
+      Serial.print("Scans: ");
       Serial.println(neu);
     }
   }

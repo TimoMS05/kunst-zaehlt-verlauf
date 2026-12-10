@@ -12,6 +12,7 @@
 //                                     (bild = Versionsnummer des Fotos oder null)
 //   api.php?aktion=bild&id=3       -> das Foto der Station (JPEG)
 //   api.php?aktion=anzahl          -> Gesamtzahl der Scans als reine Zahl (ESP32)
+//   api.php?aktion=anzahl&station=2 -> nur die Scans von Station 2
 //
 // POST (JSON im Text):
 //   {aktion:"besuch", station_id, besucher_id, sprache}             (öffentlich)
@@ -93,7 +94,14 @@ try {
         }
         if ($aktion === 'anzahl') {
             header('Content-Type: text/plain; charset=utf-8');
-            echo (int)$db->query('SELECT COUNT(*) FROM kz_besuche')->fetchColumn();
+            $station = (int)($_GET['station'] ?? 0);
+            if ($station > 0) {
+                $abfrage = $db->prepare('SELECT COUNT(*) FROM kz_besuche WHERE station_id = ?');
+                $abfrage->execute([$station]);
+                echo (int)$abfrage->fetchColumn();
+            } else {
+                echo (int)$db->query('SELECT COUNT(*) FROM kz_besuche')->fetchColumn();
+            }
             exit;
         }
         antworte(['fehler' => 'Unbekannte Aktion']);
