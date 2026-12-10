@@ -8,7 +8,9 @@
 //
 // GET (öffentlich):
 //   api.php?aktion=stationen       -> aktive Stationen [{id, name}]
-//   api.php?aktion=station&id=3    -> eine Station {id, name, text} oder null
+//   api.php?aktion=station&id=3    -> eine Station {id, name, text, bild} oder null
+//                                     (bild = Versionsnummer des Fotos oder null)
+//   api.php?aktion=bild&id=3       -> das Foto der Station (JPEG)
 //   api.php?aktion=anzahl          -> Gesamtzahl der Scans als reine Zahl (ESP32)
 //
 // POST (JSON im Text):
@@ -17,6 +19,8 @@
 //   {aktion:"daten", passwort}            -> alle Stationen und Besuche
 //   {aktion:"station_speichern", passwort, id, name, text}  (id 0 = neu)
 //   {aktion:"station_aktiv", passwort, id, aktiv}
+//   {aktion:"bild_speichern", passwort, id, bild}   (bild = JPEG als Base64)
+//   {aktion:"bild_loeschen", passwort, id}
 //
 // Fehler kommen als {"fehler": "..."} zurück.
 // =====================================================================
@@ -41,6 +45,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
 header('Cache-Control: no-store');
 
 const UUID_MUSTER = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
+const BILD_MAX_BYTES = 2 * 1024 * 1024;   // Fotos werden in admin.html schon verkleinert (ca. 200 KB)
 
 // Fehler, deren Text der Nutzer sehen darf (z. B. "Passwort falsch.")
 class KzFehler extends Exception {}
@@ -66,7 +71,25 @@ try {
             $abfrage = $db->prepare('SELECT id, name, text FROM kz_stationen WHERE aktiv = 1 AND id = ?');
             $abfrage->execute([(int)($_GET['id'] ?? 0)]);
             $z = $abfrage->fetch(PDO::FETCH_ASSOC);
-            antworte($z ? ['id' => (int)$z['id'], 'name' => $z['name'], 'text' => $z['text']] : null);
+            antworte($z ? ['id' => (int)$z['id'], 'name' => $z['name'], 'text' => $z['text'],
+                           'bild' => bildVersion($db, (int)$z['id'])] : null);
+        }
+        if ($aktion === 'bild') {
+            $abfrage = $db->prepare('SELECT typ, daten FROM kz_bilder WHERE station_id = ?');
+            $abfrage->execute([(int)($_GET['id'] ?? 0)]);
+            $z = $abfrage->fetch(PDO::FETCH_ASSOC);
+            if (!$z) {
+                http_response_code(404);
+                header('Content-Type: text/plain; charset=utf-8');
+                echo 'Kein Foto';
+                exit;
+            }
+            // Darf zwischengespeichert werden: Bei einem neuen Foto ändert sich die Adresse (&v=...)
+            header('Content-Type: ' . $z['typ']);
+            header('Cache-Control: public, max-age=604800');
+            header('X-Content-Type-Options: nosniff');
+            echo $z['daten'];
+            exit;
         }
         if ($aktion === 'anzahl') {
             header('Content-Type: text/plain; charset=utf-8');
@@ -100,6 +123,18 @@ try {
                 pruefeStationVorhanden($db, $id);
                 $abfrage = $db->prepare('UPDATE kz_stationen SET aktiv = ? WHERE id = ?');
                 $abfrage->execute([!empty($d['aktiv']) ? 1 : 0, $id]);
+                antworte(['ok' => true]);
+            case 'bild_speichern':
+                pruefePasswort($konfig, $d);
+                tabellenAnlegen($db);
+                antworte(bildSpeichern($db, $d));
+            case 'bild_loeschen':
+                pruefePasswort($konfig, $d);
+                tabellenAnlegen($db);
+                $id = (int)($d['id'] ?? 0);
+                pruefeStationVorhanden($db, $id);
+                $abfrage = $db->prepare('DELETE FROM kz_bilder WHERE station_id = ?');
+                $abfrage->execute([$id]);
                 antworte(['ok' => true]);
         }
         antworte(['fehler' => 'Unbekannte Aktion']);
@@ -172,6 +207,15 @@ function tabellenAnlegen(PDO $db): void
         CONSTRAINT besuch_station FOREIGN KEY (station_id) REFERENCES kz_stationen (id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+    // Ein Foto pro Station, direkt in der Datenbank (kein Ordner mit Schreibrechten nötig)
+    $db->exec("CREATE TABLE IF NOT EXISTS kz_bilder (
+        station_id INT UNSIGNED NOT NULL PRIMARY KEY,
+        typ        VARCHAR(20)  NOT NULL,
+        daten      MEDIUMBLOB   NOT NULL,
+        geaendert  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT bild_station FOREIGN KEY (station_id) REFERENCES kz_stationen (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
     if ((int)$db->query('SELECT COUNT(*) FROM kz_stationen')->fetchColumn() === 0) {
         $db->exec("INSERT INTO kz_stationen (name, text) VALUES ('Testskulptur', 'Hier steht später der Infotext zur Skulptur.')");
     }
@@ -195,10 +239,51 @@ function besuchEintragen(PDO $db, array $d): array
 
 function stationenLesen(PDO $db): array
 {
-    $zeilen = $db->query('SELECT id, name, text, aktiv FROM kz_stationen ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+    $zeilen = $db->query('SELECT s.id, s.name, s.text, s.aktiv, UNIX_TIMESTAMP(b.geaendert) AS bild
+                          FROM kz_stationen s LEFT JOIN kz_bilder b ON b.station_id = s.id
+                          ORDER BY s.id')->fetchAll(PDO::FETCH_ASSOC);
     return array_map(fn($z) => [
         'id' => (int)$z['id'], 'name' => $z['name'], 'text' => $z['text'], 'aktiv' => (bool)$z['aktiv'],
+        'bild' => $z['bild'] === null ? null : (int)$z['bild'],
     ], $zeilen);
+}
+
+// Versionsnummer des Fotos (Zeitpunkt der letzten Änderung) oder null, wenn es keins gibt
+function bildVersion(PDO $db, int $stationId): ?int
+{
+    try {
+        $abfrage = $db->prepare('SELECT UNIX_TIMESTAMP(geaendert) FROM kz_bilder WHERE station_id = ?');
+        $abfrage->execute([$stationId]);
+        $wert = $abfrage->fetchColumn();
+        return $wert === false || $wert === null ? null : (int)$wert;
+    } catch (PDOException $e) {
+        return null;   // Tabelle gibt es noch nicht (vor dem ersten Admin-Login): dann eben ohne Foto
+    }
+}
+
+function bildSpeichern(PDO $db, array $d): array
+{
+    $id = (int)($d['id'] ?? 0);
+    pruefeStationVorhanden($db, $id);
+
+    $roh = is_string($d['bild'] ?? null) ? base64_decode($d['bild'], true) : false;
+    if ($roh === false || $roh === '') throw new KzFehler('Das Foto fehlt oder ist beschädigt.');
+    if (strlen($roh) > BILD_MAX_BYTES) throw new KzFehler('Das Foto ist zu groß (höchstens 2 MB).');
+
+    // Nur echte Bilddateien annehmen
+    $info = @getimagesizefromstring($roh);
+    $typ = is_array($info) ? (string)($info['mime'] ?? '') : '';
+    if (!in_array($typ, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+        throw new KzFehler('Nur JPEG-, PNG- oder WebP-Fotos sind erlaubt.');
+    }
+
+    $abfrage = $db->prepare('INSERT INTO kz_bilder (station_id, typ, daten, geaendert) VALUES (?, ?, ?, UTC_TIMESTAMP())
+                             ON DUPLICATE KEY UPDATE typ = VALUES(typ), daten = VALUES(daten), geaendert = UTC_TIMESTAMP()');
+    $abfrage->bindValue(1, $id, PDO::PARAM_INT);
+    $abfrage->bindValue(2, $typ);
+    $abfrage->bindValue(3, $roh, PDO::PARAM_LOB);
+    $abfrage->execute();
+    return ['ok' => true, 'bild' => bildVersion($db, $id)];
 }
 
 // Kompakt als Listen: [id, station_id, zeit in ms, besucher_id oder null, sprache]

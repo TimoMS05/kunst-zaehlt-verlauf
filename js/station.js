@@ -39,6 +39,13 @@
       $("oben").textContent = "Skulptur Projekte 2027 · Station " + station.id;
       $("name").textContent = station.name;
       $("text").textContent = station.text;   // textContent: kein HTML möglich, sicher
+      if (station.bild) {
+        const foto = $("foto");
+        foto.alt = "Foto: " + station.name;
+        foto.onerror = () => foto.classList.add("versteckt");   // Foto nicht ladbar: einfach weglassen
+        foto.src = KZ.bildUrl(station.id, station.bild);
+        foto.classList.remove("versteckt");
+      }
     } else if ($("name").textContent === "Lade …") {
       $("name").textContent = "Station nicht gefunden";
     }

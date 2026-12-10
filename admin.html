@@ -145,6 +145,17 @@
         <input id="s-name" maxlength="80" placeholder="z. B. Giant Pool Balls">
         <label for="s-text">Infotext für Besucher</label>
         <textarea id="s-text" maxlength="3000" placeholder="Künstlerin oder Künstler, Entstehung, Material …"></textarea>
+        <label for="s-foto">Foto der Skulptur</label>
+        <div class="foto-feld">
+          <img class="foto-vorschau versteckt" id="s-foto-vorschau" alt="Vorschau des Fotos">
+          <div class="rechts">
+            <input id="s-foto" type="file" accept="image/jpeg,image/png,image/webp">
+            <p class="klein" style="margin:6px 0">Wird automatisch auf Hochformat 3:4 zugeschnitten und verkleinert.
+              Standortdaten aus dem Handy werden dabei entfernt. Bitte nur eigene Fotos verwenden,
+              möglichst ohne erkennbare Personen.</p>
+            <button class="knopf leise klein-knopf versteckt" id="s-foto-weg" type="button">Foto entfernen</button>
+          </div>
+        </div>
         <div class="aktionen" style="margin-top:14px">
           <button class="knopf leise" id="s-abbrechen">Abbrechen</button>
           <button class="knopf" id="s-speichern">Speichern</button>

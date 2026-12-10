@@ -23,6 +23,10 @@
   let besuche = [];     // {id, station_id, t, besucher_id, sprache, tag, stunde, wtag}
   let bearbeiteId = 0;
   let gewaehlterBesucher = null;
+  let fotoNeu = null;          // zugeschnittenes Foto als Data-URL, wartet aufs Speichern
+  let fotoEntfernen = false;   // vorhandenes Foto beim Speichern löschen
+
+  const FOTO_BREITE = 900, FOTO_HOEHE = 1200;   // Hochformat 3:4
 
 
   // ===================================================================
@@ -399,6 +403,10 @@
       tr.appendChild(el("td", "", s.name));
       const status = el("td", "nur-breit");
       status.appendChild(el("span", s.aktiv ? "etikett" : "etikett grau", s.aktiv ? "aktiv" : "archiviert"));
+      if (s.bild || s.bildDemo) {
+        status.appendChild(document.createTextNode(" "));
+        status.appendChild(el("span", "etikett grau", "Foto"));
+      }
       tr.appendChild(status);
       tr.appendChild(el("td", "zahl nur-breit", zahl(proStation.get(s.id) || 0)));
 
@@ -429,29 +437,117 @@
     $("s-titel").textContent = station ? "Station " + station.id + " ändern" : "Neue Station";
     $("s-name").value = station ? station.name : "";
     $("s-text").value = station ? station.text : "";
+    $("s-foto").value = "";
+    fotoNeu = null;
+    fotoEntfernen = false;
+    const vorhanden = station && (station.bildDemo || (station.bild ? KZ.bildUrl(station.id, station.bild) : null));
+    zeigeFotoVorschau(vorhanden || null);
     $("s-formular").classList.remove("versteckt");
     $("s-name").focus();
+  }
+
+  function zeigeFotoVorschau(adresse) {
+    const bild = $("s-foto-vorschau");
+    bild.classList.toggle("versteckt", !adresse);
+    $("s-foto-weg").classList.toggle("versteckt", !adresse);
+    if (adresse) bild.src = adresse; else bild.removeAttribute("src");
+  }
+
+  // Liest ein Foto ein, schneidet es mittig auf 3:4 zu und verkleinert es auf höchstens 900 × 1200.
+  // Ergebnis ist ein neues JPEG: Dabei gehen auch Zusatzdaten wie der GPS-Standort verloren.
+  async function fotoZuschneiden(datei) {
+    const adresse = URL.createObjectURL(datei);
+    try {
+      const bild = await new Promise((ok, fehler) => {
+        const b = new Image();
+        b.onload = () => ok(b);
+        b.onerror = () => fehler(new Error("Dieses Bildformat kann der Browser nicht lesen. Bitte als JPEG speichern."));
+        b.src = adresse;
+      });
+      const ziel = FOTO_BREITE / FOTO_HOEHE;
+      let sx = 0, sy = 0, sb = bild.naturalWidth, sh = bild.naturalHeight;
+      if (sb / sh > ziel) { const neu = sh * ziel; sx = (sb - neu) / 2; sb = neu; }   // zu breit: links/rechts abschneiden
+      else { const neu = sb / ziel; sy = (sh - neu) / 2; sh = neu; }                  // zu hoch: oben/unten abschneiden
+      const breite = Math.max(1, Math.round(Math.min(FOTO_BREITE, sb)));
+      const hoehe = Math.round(breite / ziel);
+      const leinwand = document.createElement("canvas");
+      leinwand.width = breite;
+      leinwand.height = hoehe;
+      leinwand.getContext("2d").drawImage(bild, sx, sy, sb, sh, 0, 0, breite, hoehe);
+      return leinwand.toDataURL("image/jpeg", 0.85);
+    } finally {
+      URL.revokeObjectURL(adresse);
+    }
+  }
+
+  async function fotoGewaehlt() {
+    const datei = $("s-foto").files[0];
+    if (!datei) return;
+    stationsMeldung("Foto wird vorbereitet …");
+    try {
+      fotoNeu = await fotoZuschneiden(datei);
+      fotoEntfernen = false;
+      zeigeFotoVorschau(fotoNeu);
+      stationsMeldung("Foto bereit. Es wird mit „Speichern“ hochgeladen.");
+    } catch (e) {
+      fotoNeu = null;
+      $("s-foto").value = "";
+      stationsMeldung(e.message, "fehler");
+    }
+  }
+
+  function fotoWeg() {
+    fotoNeu = null;
+    fotoEntfernen = true;
+    $("s-foto").value = "";
+    zeigeFotoVorschau(null);
   }
 
   async function speichereStation() {
     const name = $("s-name").value.trim();
     const text = $("s-text").value.trim();
     if (!name) { stationsMeldung("Bitte einen Namen eingeben.", "fehler"); return; }
+    const neu = !bearbeiteId;
 
     if (demo) {
-      if (bearbeiteId) Object.assign(stationen.find((s) => s.id === bearbeiteId), { name, text });
-      else stationen.push({ id: Math.max(0, ...stationen.map((s) => s.id)) + 1, name, text, aktiv: true });
+      let s = stationen.find((x) => x.id === bearbeiteId);
+      if (s) Object.assign(s, { name, text });
+      else stationen.push(s = { id: Math.max(0, ...stationen.map((x) => x.id)) + 1, name, text, aktiv: true });
+      if (fotoNeu) s.bildDemo = fotoNeu;
+      else if (fotoEntfernen) delete s.bildDemo;
     } else {
+      let id = bearbeiteId;
       try {
-        await KZ.senden({ aktion: "station_speichern", passwort, id: bearbeiteId, name, text });
-        await ladeDaten();
+        const antwort = await KZ.senden({ aktion: "station_speichern", passwort, id: bearbeiteId, name, text });
+        id = antwort.id;
       } catch (e) {
         stationsMeldung("Speichern fehlgeschlagen: " + e.message, "fehler");
         return;
       }
+      // Foto erst nach der Station speichern: Eine neue Station hat vorher noch keine Nummer
+      let fotoFehler = "";
+      try {
+        if (fotoNeu) {
+          stationsMeldung("Foto wird hochgeladen …");
+          await KZ.senden({ aktion: "bild_speichern", passwort, id, bild: fotoNeu.split(",")[1] });
+        } else if (fotoEntfernen) {
+          await KZ.senden({ aktion: "bild_loeschen", passwort, id });
+        }
+      } catch (e) {
+        fotoFehler = e.message;
+      }
+      try { await ladeDaten(); } catch (e) { /* Liste wird beim nächsten Laden aktualisiert */ }
+      if (fotoFehler) {
+        $("s-formular").classList.add("versteckt");
+        stationsMeldung("Station gespeichert, aber das Foto nicht: " + fotoFehler, "fehler");
+        zeichneAlles();
+        return;
+      }
     }
+    fotoNeu = null;
+    fotoEntfernen = false;
     $("s-formular").classList.add("versteckt");
-    stationsMeldung(bearbeiteId ? "Station gespeichert." : "Station angelegt.", "ok");
+    stationsMeldung(neu ? "Station angelegt." : "Station gespeichert.", "ok");
     zeichneAlles();
   }
 
@@ -632,6 +728,8 @@
   $("s-neu").onclick = () => oeffneFormular(null);
   $("s-abbrechen").onclick = () => $("s-formular").classList.add("versteckt");
   $("s-speichern").onclick = speichereStation;
+  $("s-foto").onchange = fotoGewaehlt;
+  $("s-foto-weg").onclick = fotoWeg;
 
   start();
 })();

@@ -128,6 +128,12 @@ const KZ = (() => {
     return basis + "station.html?s=" + id + (mitQr ? "&qr=1" : "");
   }
 
+  // Adresse des Fotos einer Station. "version" ändert sich bei jedem neuen Foto,
+  // damit der Browser nicht das alte aus dem Zwischenspeicher zeigt.
+  function bildUrl(stationId, version) {
+    return cfg.apiUrl + "?" + new URLSearchParams({ aktion: "bild", id: stationId, v: version });
+  }
+
   return { cfg, konfiguriert, einwilligung, willigeEin, lehneAb, widerrufen, besucherId,
-           lesen, senden, besuchMelden, html, stationsUrl };
+           lesen, senden, besuchMelden, html, stationsUrl, bildUrl };
 })();
