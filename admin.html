@@ -22,7 +22,7 @@
   <section class="login versteckt" id="login">
     <div class="karte">
       <h2>Anmelden</h2>
-      <p class="klein unter">Nur für das Projektteam. Das Passwort steht in server/konfiguration.php.</p>
+      <p class="klein unter">Nur für das Projektteam.</p>
       <input type="text" autocomplete="username" value="admin" hidden>
       <label for="l-pass">Admin-Passwort</label>
       <input id="l-pass" type="password" autocomplete="current-password">
@@ -50,7 +50,6 @@
       <div><label for="bis">bis</label><input type="date" id="bis"></div>
       <button class="knopf leise" id="f-alles">Gesamter Zeitraum</button>
       <button class="knopf leise" id="f-neu">Neu laden</button>
-      <button class="knopf leise" id="f-csv">CSV exportieren</button>
       <span class="klein" id="f-info"></span>
     </div>
 
@@ -92,12 +91,6 @@
         <h2>Häufigste Rundgänge</h2>
         <p class="klein unter">Reihenfolge der Stationen pro Besucher (nur mit Cookie-Zustimmung)</p>
         <div id="r-top"></div>
-      </div>
-      <div class="karte">
-        <h2>Von Station → zu Station</h2>
-        <p class="klein unter">Wie oft Besucher direkt von einer Station zur nächsten gegangen sind,
-          in Klammern die mittlere Zeit dazwischen (Median)</p>
-        <div class="waermekarte" id="r-matrix"></div>
       </div>
       <div class="raster-2">
         <div class="karte"><h2>Erste Station</h2><p class="klein unter">wo der Rundgang beginnt</p><div id="r-start"></div></div>

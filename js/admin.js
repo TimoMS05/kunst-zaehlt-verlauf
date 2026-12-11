@@ -267,10 +267,8 @@
     const k = $("r-kacheln");
     k.innerHTML = "";
 
-    // Übergänge von Station zu Station (nur innerhalb eines Rundgangs)
-    const anzahl = {}, dauern = {};
+    // Dauer der Rundgänge (ein Rundgang endet nach mehr als 6 h Pause)
     const gesamtdauern = [];
-    let uebergaengeGesamt = 0;
     for (const r of rundgaenge) {
       let tourStart = r.schritte[0].t;
       for (let i = 1; i < r.schritte.length; i++) {
@@ -278,21 +276,10 @@
         if (b.t - a.t > TOUR_PAUSE_MS) {                 // neuer Tag/neuer Rundgang
           if (a.t > tourStart) gesamtdauern.push((a.t - tourStart) / 60000);
           tourStart = b.t;
-          continue;
         }
-        anzahl[a.station_id] = anzahl[a.station_id] || {};
-        dauern[a.station_id] = dauern[a.station_id] || {};
-        anzahl[a.station_id][b.station_id] = (anzahl[a.station_id][b.station_id] || 0) + 1;
-        (dauern[a.station_id][b.station_id] = dauern[a.station_id][b.station_id] || []).push((b.t - a.t) / 60000);
-        uebergaengeGesamt++;
       }
       const letzter = r.schritte[r.schritte.length - 1].t;
       if (letzter > tourStart) gesamtdauern.push((letzter - tourStart) / 60000);
-    }
-    const minuten = {};
-    for (const von in dauern) {
-      minuten[von] = {};
-      for (const zu in dauern[von]) minuten[von][zu] = Math.round(median(dauern[von][zu]));
     }
 
     const mitMehreren = rundgaenge.filter((r) => r.stationen >= 2).length;
@@ -321,8 +308,6 @@
     if (top.length) {
       topZiel.appendChild(el("p", "klein", "Zahlen = Stationsnummern. Mit der Maus über eine Zeile fahren zeigt die Namen."));
     }
-
-    Diagramm.uebergaenge($("r-matrix"), relevanteStationen(liste), anzahl, minuten);
 
     // Einstieg und Ausstieg
     const start = new Map(), ende = new Map();
@@ -602,21 +587,6 @@
     }
   }
 
-  // ---------- CSV-Export ----------
-  function csvExport() {
-    const zeilen = [["id", "station_id", "station", "zeit_berlin", "besucher_id", "sprache"]];
-    for (const b of gefiltert()) {
-      zeilen.push([b.id, b.station_id, stationsName(b.station_id), uhrzeit(b.t, true), b.besucher_id || "", b.sprache]);
-    }
-    const text = zeilen.map((z) => z.map((w) => '"' + String(w).replace(/"/g, '""') + '"').join(";")).join("\r\n");
-    const blob = new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" });   // ﻿: Excel erkennt Umlaute
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "kunst-zaehlt-besuche-" + heute() + ".csv";
-    a.click();
-    URL.revokeObjectURL(a.href);
-  }
-
 
   // ===================================================================
   // Demo-Daten (erfunden, nur zum Ausprobieren)
@@ -716,7 +686,6 @@
     }
     zeichneAlles();
   };
-  $("f-csv").onclick = csvExport;
 
   $("l-los").onclick = anmelden;
   $("l-pass").addEventListener("keydown", (e) => { if (e.key === "Enter") anmelden(); });

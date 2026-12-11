@@ -147,46 +147,6 @@ const Diagramm = (() => {
     ziel.appendChild(tabelle);
   }
 
-  // ---------- Übergangsmatrix: von Station (Zeile) zu Station (Spalte) ----------
-  // stationen: [{id, name}], anzahl[vonId][zuId], minuten[vonId][zuId] (Median)
-  function uebergaenge(ziel, stationen, anzahl, minuten) {
-    ziel.innerHTML = "";
-    if (!stationen.length) { ziel.appendChild(el("div", "leer", "noch keine Daten")); return; }
-    let max = 1;
-    for (const a of stationen) for (const b of stationen) max = Math.max(max, (anzahl[a.id] || {})[b.id] || 0);
-
-    const tabelle = el("table");
-    const kopf = el("tr");
-    kopf.appendChild(el("th", "", "von ↓  zu →"));
-    for (const s of stationen) {
-      const th = el("th", "", String(s.id));
-      th.title = s.name;
-      kopf.appendChild(th);
-    }
-    tabelle.appendChild(kopf);
-
-    for (const von of stationen) {
-      const tr = el("tr");
-      const th = el("th", "", von.id + " " + kuerzen(von.name, 22));
-      th.style.textAlign = "left";
-      th.title = von.name;
-      tr.appendChild(th);
-      for (const zu of stationen) {
-        const w = (anzahl[von.id] || {})[zu.id] || 0;
-        const m = (minuten[von.id] || {})[zu.id];
-        const f = farbe(w / max);
-        const td = el("td", "", w ? String(w) : "");
-        td.style.background = von.id === zu.id ? "#fff" : f.hg;
-        td.style.color = f.text;
-        td.style.minWidth = "34px";
-        td.title = von.name + " → " + zu.name + ": " + zahl(w) + "×" + (m !== undefined ? ", Median " + m + " Min." : "");
-        tr.appendChild(td);
-      }
-      tabelle.appendChild(tr);
-    }
-    ziel.appendChild(tabelle);
-  }
-
   // ---------- Hilfen ----------
   function kuerzen(text, laenge) {
     return text.length > laenge ? text.slice(0, laenge - 1) + "…" : text;
@@ -197,5 +157,5 @@ const Diagramm = (() => {
     return kurz ? d + "." + m + "." : d + "." + m + "." + j;
   }
 
-  return { balkenListe, saeulenProTag, saeulenProStunde, waermekarte, uebergaenge, zahl, el, kuerzen, formatTag };
+  return { balkenListe, saeulenProTag, saeulenProStunde, waermekarte, zahl, el, kuerzen, formatTag };
 })();
