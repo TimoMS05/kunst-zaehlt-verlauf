@@ -228,11 +228,7 @@
     const proSprache = new Map();
     for (const b of liste) proSprache.set(b.sprache, (proSprache.get(b.sprache) || 0) + 1);
     Diagramm.balkenListe($("ue-sprachen"),
-      [...proSprache].map(([c, n]) => [c === "--" ? "unbekannt" : c, n]).sort((a, b) => b[1] - a[1]));
-
-    $("ue-hochrechnung").textContent = "Hochrechnung: Besucher = Scans ÷ Scanquote, mit einer Scanquote zwischen "
-      + qMin + " % und " + qMax + " % (in config.js einstellbar, später aus der Strichliste).";
-  }
+      [...proSprache].map(([c, n]) => [c === "--" ? "unbekannt" : c, n]).sort((a, b) => b[1] - a[1]));  }
 
   // ---------- Zeitverlauf ----------
   function zeichneZeitverlauf(liste) {
