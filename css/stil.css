@@ -177,6 +177,16 @@ table.liste th { font-size: 0.76em; color: var(--grau); font-weight: 600; text-t
 
 .login { max-width: 400px; margin: 48px auto; }
 
+/* Karten (Leaflet). Eigener Stapel, damit die Karte nicht über dem Seitenkopf liegt. */
+.landkarte { height: 560px; border: 1px solid var(--linie); border-radius: 8px; position: relative; z-index: 0; background: var(--hg); }
+.landkarte.klein { height: 260px; }
+/* Hintergrund blass und grau, damit Kreise und Pfeile hervorstechen */
+#k-karte .leaflet-tile-pane { filter: grayscale(1); opacity: 0.55; }
+.karten-regler { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.karten-regler input[type="range"] { flex: 1; min-width: 160px; }
+#k-tag-text { min-width: 170px; font-variant-numeric: tabular-nums; }
+.leaflet-tooltip.karte-nr { background: none; border: none; box-shadow: none; color: #fff; font-weight: 700; padding: 0; }
+
 @media (max-width: 600px) {
   .nur-breit { display: none; }
   .zeile { grid-template-columns: minmax(80px, 1fr) 2fr 44px; }

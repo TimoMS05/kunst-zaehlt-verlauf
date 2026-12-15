@@ -18,7 +18,8 @@
 //   {aktion:"besuch", station_id, besucher_id, sprache}             (öffentlich)
 //   {aktion:"anmelden", passwort}                                   (Admin)
 //   {aktion:"daten", passwort}            -> alle Stationen und Besuche
-//   {aktion:"station_speichern", passwort, id, name, text}  (id 0 = neu)
+//   {aktion:"station_speichern", passwort, id, name, text, lat, lon}  (id 0 = neu,
+//                                     lat/lon = Standort für die Karte oder null)
 //   {aktion:"station_aktiv", passwort, id, aktiv}
 //   {aktion:"bild_speichern", passwort, id, bild}   (bild = JPEG als Base64)
 //   {aktion:"bild_loeschen", passwort, id}
@@ -124,6 +125,7 @@ try {
                 antworte(['stationen' => stationenLesen($db), 'besuche' => besucheLesen($db)]);
             case 'station_speichern':
                 pruefePasswort($konfig, $d);
+                tabellenAnlegen($db);
                 antworte(stationSpeichern($db, $d));
             case 'station_aktiv':
                 pruefePasswort($konfig, $d);
@@ -204,6 +206,11 @@ function tabellenAnlegen(PDO $db): void
         erstellt TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+    // Standort für die Karte (nachträglich ergänzt, daher ALTER statt CREATE)
+    $db->exec("ALTER TABLE kz_stationen
+        ADD COLUMN IF NOT EXISTS lat DECIMAL(9,6) NULL AFTER text,
+        ADD COLUMN IF NOT EXISTS lon DECIMAL(9,6) NULL AFTER lat");
+
     $db->exec("CREATE TABLE IF NOT EXISTS kz_besuche (
         id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         station_id  INT UNSIGNED    NOT NULL,
@@ -247,12 +254,14 @@ function besuchEintragen(PDO $db, array $d): array
 
 function stationenLesen(PDO $db): array
 {
-    $zeilen = $db->query('SELECT s.id, s.name, s.text, s.aktiv, UNIX_TIMESTAMP(b.geaendert) AS bild
+    $zeilen = $db->query('SELECT s.id, s.name, s.text, s.aktiv, s.lat, s.lon, UNIX_TIMESTAMP(b.geaendert) AS bild
                           FROM kz_stationen s LEFT JOIN kz_bilder b ON b.station_id = s.id
                           ORDER BY s.id')->fetchAll(PDO::FETCH_ASSOC);
     return array_map(fn($z) => [
         'id' => (int)$z['id'], 'name' => $z['name'], 'text' => $z['text'], 'aktiv' => (bool)$z['aktiv'],
         'bild' => $z['bild'] === null ? null : (int)$z['bild'],
+        'lat' => $z['lat'] === null ? null : (float)$z['lat'],
+        'lon' => $z['lon'] === null ? null : (float)$z['lon'],
     ], $zeilen);
 }
 
@@ -319,14 +328,37 @@ function stationSpeichern(PDO $db, array $d): array
     $text = mb_substr(trim((string)($d['text'] ?? '')), 0, 3000);
     if ($name === '') throw new KzFehler('Bitte einen Namen eingeben.');
 
+    // Ältere Fassungen von admin.js schicken keinen Standort: dann bleibt der alte erhalten
+    $mitOrt = array_key_exists('lat', $d) || array_key_exists('lon', $d);
+    [$lat, $lon] = $mitOrt ? leseOrt($d) : [null, null];
+
     $id = (int)($d['id'] ?? 0);
     if ($id > 0) {
         pruefeStationVorhanden($db, $id);
-        $abfrage = $db->prepare('UPDATE kz_stationen SET name = ?, text = ? WHERE id = ?');
-        $abfrage->execute([$name, $text, $id]);
+        if ($mitOrt) {
+            $abfrage = $db->prepare('UPDATE kz_stationen SET name = ?, text = ?, lat = ?, lon = ? WHERE id = ?');
+            $abfrage->execute([$name, $text, $lat, $lon, $id]);
+        } else {
+            $abfrage = $db->prepare('UPDATE kz_stationen SET name = ?, text = ? WHERE id = ?');
+            $abfrage->execute([$name, $text, $id]);
+        }
         return ['id' => $id];
     }
-    $abfrage = $db->prepare('INSERT INTO kz_stationen (name, text) VALUES (?, ?)');
-    $abfrage->execute([$name, $text]);
+    $abfrage = $db->prepare('INSERT INTO kz_stationen (name, text, lat, lon) VALUES (?, ?, ?, ?)');
+    $abfrage->execute([$name, $text, $lat, $lon]);
     return ['id' => (int)$db->lastInsertId()];
+}
+
+// Standort prüfen: beide Werte als Zahl im gültigen Bereich, oder beide leer (= kein Ort)
+function leseOrt(array $d): array
+{
+    $lat = $d['lat'] ?? null;
+    $lon = $d['lon'] ?? null;
+    if ($lat === null && $lon === null) return [null, null];
+    if (!is_int($lat) && !is_float($lat) || !is_int($lon) && !is_float($lon)
+        || $lat < -90 || $lat > 90 || $lon < -180 || $lon > 180) {
+        throw new KzFehler('Der Standort ist ungültig.');
+    }
+    // Als Text mit 6 Nachkommastellen (ca. 10 cm genau), passend zu DECIMAL(9,6)
+    return [number_format((float)$lat, 6, '.', ''), number_format((float)$lon, 6, '.', '')];
 }

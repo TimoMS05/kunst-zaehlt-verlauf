@@ -28,6 +28,14 @@
 
   const FOTO_BREITE = 900, FOTO_HOEHE = 1200;   // Hochformat 3:4
 
+  // Karte: Wege mit weniger Personen werden ausgeblendet, damit niemand einzeln erkennbar ist
+  const KARTE_MINDESTENS = cfg.karteMindestPersonen || 3;
+  let stroeme = null;          // Karte im Reiter "Karte" (wird erst beim ersten Öffnen angelegt)
+  let ortWahl = null;          // kleine Karte im Stationsformular
+  let ortNeu = null;           // gewählter Standort [lat, lon] oder null
+  let kartenTage = [];         // Tage für den Schieberegler
+  let abspielen = null;        // Zeitgeber für "Abspielen"
+
 
   // ===================================================================
   // Zeit in Münster (Europe/Berlin), unabhängig vom Gerät
@@ -192,6 +200,7 @@
     zeichneUebersicht(liste, rundgaenge);
     zeichneZeitverlauf(liste);
     zeichneRouten(liste, rundgaenge);
+    if (stroeme) { stelleTageEin(liste); zeichneKarte(); }
     zeichneEinzelne(rundgaenge);
     zeichneStationen();
     zeichneQrCodes();
@@ -323,6 +332,123 @@
       [...verteilung].sort((a, b) => a[0] - b[0]).map(([n, anz]) => [n + (n === 1 ? " Station" : " Stationen"), anz]));
   }
 
+  // ---------- Karte: Besucherströme ----------
+  const hatOrt = (s) => typeof s.lat === "number" && typeof s.lon === "number";
+
+  // Wird beim ersten Öffnen des Reiters aufgerufen (vorher ist die Karte unsichtbar und hat keine Größe)
+  function oeffneKarte() {
+    if (!Karte.verfuegbar()) {
+      $("k-info").textContent = "Die Kartenbibliothek konnte nicht geladen werden (Internetverbindung?).";
+      return;
+    }
+    const erstesMal = !stroeme;
+    if (erstesMal) stroeme = Karte.stroemeKarte($("k-karte"));
+    stroeme.groesse();
+    if (erstesMal) {
+      stelleTageEin(gefiltert());
+      zeichneKarte();
+      stroeme.einpassen(stationen.filter(hatOrt).map((s) => ({ ort: [s.lat, s.lon] })));
+    }
+  }
+
+  // Schieberegler: 0 = alle Tage im Zeitraum, danach jeder einzelne Tag
+  function stelleTageEin(liste) {
+    stoppeAbspielen();
+    kartenTage = [];
+    if (liste.length) {
+      const sortiert = liste.map((b) => b.tag).sort();
+      let tag = $("von").value || sortiert[0];
+      const ende = $("bis").value || sortiert[sortiert.length - 1];
+      for (let i = 0; tag <= ende && i < 400; i++, tag = tagPlus(tag, 1)) kartenTage.push(tag);
+    }
+    $("k-tag").max = String(kartenTage.length);
+    $("k-tag").value = "0";
+  }
+
+  function gewaehlterTag() {
+    const i = Number($("k-tag").value);
+    return i > 0 ? kartenTage[i - 1] : null;
+  }
+
+  function zeichneKarte() {
+    if (!stroeme) return;
+    const tag = gewaehlterTag();
+    $("k-tag-text").textContent = tag
+      ? new Date(tag + "T12:00:00Z").toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" })
+      : "alle Tage im Zeitraum";
+
+    const liste = gefiltert().filter((b) => !tag || b.tag === tag);
+    const rundgaenge = berechneRundgaenge(liste);
+
+    // Scans, Start und Ende pro Station
+    const scans = new Map(), start = new Map(), ende = new Map();
+    const plus = (m, id) => m.set(id, (m.get(id) || 0) + 1);
+    for (const b of liste) plus(scans, b.station_id);
+    for (const r of rundgaenge) {
+      plus(start, r.schritte[0].station_id);
+      plus(ende, r.schritte[r.schritte.length - 1].station_id);
+    }
+
+    // Direkte Wege von Station zu Station (nicht über eine lange Pause hinweg)
+    const wege = new Map();
+    for (const r of rundgaenge) {
+      for (let i = 1; i < r.schritte.length; i++) {
+        const a = r.schritte[i - 1], b = r.schritte[i];
+        if (a.station_id === b.station_id || b.t - a.t > TOUR_PAUSE_MS) continue;
+        plus(wege, a.station_id + ">" + b.station_id);
+      }
+    }
+
+    const mitOrt = relevanteStationen(liste).filter(hatOrt);
+    const ohneOrt = relevanteStationen(liste).filter((s) => !hatOrt(s));
+    const ids = new Set(mitOrt.map((s) => s.id));
+    const alleWege = [...wege].map(([k, anzahl]) => {
+      const [von, nach] = k.split(">").map(Number);
+      return { von, nach, anzahl };
+    }).filter((w) => ids.has(w.von) && ids.has(w.nach));
+    const gezeigt = alleWege.filter((w) => w.anzahl >= KARTE_MINDESTENS);
+
+    stroeme.zeichne({
+      punkte: mitOrt.map((s) => ({
+        id: s.id, name: s.name, ort: [s.lat, s.lon],
+        scans: scans.get(s.id) || 0, start: start.get(s.id) || 0, ende: ende.get(s.id) || 0,
+      })),
+      wege: gezeigt,
+    });
+
+    const info = [];
+    info.push(gezeigt.length + (gezeigt.length === 1 ? " Weg" : " Wege") + " mit "
+      + gezeigt.reduce((s, w) => s + w.anzahl, 0) + " Personen angezeigt");
+    const versteckt = alleWege.length - gezeigt.length;
+    if (versteckt) info.push(versteckt + (versteckt === 1 ? " Weg" : " Wege") + " mit weniger als "
+      + KARTE_MINDESTENS + " Personen ausgeblendet (Datenschutz)");
+    if (ohneOrt.length) info.push("ohne Standort: " + ohneOrt.map((s) => s.id + " · " + s.name).join(", ")
+      + " (im Reiter „Stationen“ unter „Ändern“ festlegen)");
+    $("k-info").textContent = info.join(" · ");
+  }
+
+  function stoppeAbspielen() {
+    if (abspielen) clearInterval(abspielen);
+    abspielen = null;
+    $("k-abspielen").textContent = "▶ Abspielen";
+  }
+
+  // Geht Tag für Tag durch den Zeitraum
+  function schalteAbspielen() {
+    if (abspielen) { stoppeAbspielen(); return; }
+    if (!kartenTage.length) return;
+    if (Number($("k-tag").value) >= kartenTage.length) $("k-tag").value = "0";
+    $("k-abspielen").textContent = "⏸ Anhalten";
+    const weiter = () => {
+      const i = Number($("k-tag").value) + 1;
+      if (i > kartenTage.length) { stoppeAbspielen(); return; }
+      $("k-tag").value = String(i);
+      zeichneKarte();
+    };
+    weiter();
+    abspielen = setInterval(weiter, 1200);
+  }
+
   // ---------- Einzelne Rundgänge ----------
   function zeichneEinzelne(rundgaenge) {
     const tbody = $("e-liste");
@@ -388,6 +514,10 @@
         status.appendChild(document.createTextNode(" "));
         status.appendChild(el("span", "etikett grau", "Foto"));
       }
+      if (hatOrt(s)) {
+        status.appendChild(document.createTextNode(" "));
+        status.appendChild(el("span", "etikett grau", "Ort"));
+      }
       tr.appendChild(status);
       tr.appendChild(el("td", "zahl nur-breit", zahl(proStation.get(s.id) || 0)));
 
@@ -424,7 +554,33 @@
     const vorhanden = station && (station.bildDemo || (station.bild ? KZ.bildUrl(station.id, station.bild) : null));
     zeigeFotoVorschau(vorhanden || null);
     $("s-formular").classList.remove("versteckt");
+    zeigeOrt(station && hatOrt(station) ? [station.lat, station.lon] : null);
     $("s-name").focus();
+  }
+
+  // ---------- Standort im Formular ----------
+  function zeigeOrt(ort) {
+    ortNeu = ort;
+    if (!Karte.verfuegbar()) {
+      $("s-ort-text").textContent = "Die Kartenbibliothek konnte nicht geladen werden (Internetverbindung?).";
+      return;
+    }
+    if (!ortWahl) ortWahl = Karte.ortWaehler($("s-karte"), ortGewaehlt);
+    ortWahl.zeige(ort);
+    schreibeOrt();
+  }
+
+  function ortGewaehlt(ort) {
+    ortNeu = ort;
+    schreibeOrt();
+  }
+
+  function schreibeOrt() {
+    $("s-ort-text").textContent = ortNeu
+      ? "Standort: " + ortNeu[0].toFixed(5).replace(".", ",") + " N, " + ortNeu[1].toFixed(5).replace(".", ",")
+        + " O · zum Ändern woanders auf die Karte klicken."
+      : "Auf die Karte klicken, um den Standort der Skulptur zu setzen.";
+    $("s-ort-weg").classList.toggle("versteckt", !ortNeu);
   }
 
   function zeigeFotoVorschau(adresse) {
@@ -489,17 +645,18 @@
     const text = $("s-text").value.trim();
     if (!name) { stationsMeldung("Bitte einen Namen eingeben.", "fehler"); return; }
     const neu = !bearbeiteId;
+    const lat = ortNeu ? ortNeu[0] : null, lon = ortNeu ? ortNeu[1] : null;
 
     if (demo) {
       let s = stationen.find((x) => x.id === bearbeiteId);
-      if (s) Object.assign(s, { name, text });
-      else stationen.push(s = { id: Math.max(0, ...stationen.map((x) => x.id)) + 1, name, text, aktiv: true });
+      if (s) Object.assign(s, { name, text, lat, lon });
+      else stationen.push(s = { id: Math.max(0, ...stationen.map((x) => x.id)) + 1, name, text, aktiv: true, lat, lon });
       if (fotoNeu) s.bildDemo = fotoNeu;
       else if (fotoEntfernen) delete s.bildDemo;
     } else {
       let id = bearbeiteId;
       try {
-        const antwort = await KZ.senden({ aktion: "station_speichern", passwort, id: bearbeiteId, name, text });
+        const antwort = await KZ.senden({ aktion: "station_speichern", passwort, id: bearbeiteId, name, text, lat, lon });
         id = antwort.id;
       } catch (e) {
         stationsMeldung("Speichern fehlgeschlagen: " + e.message, "fehler");
@@ -604,13 +761,14 @@
     };
     const demoId = () => "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () => Math.floor(zufall() * 16).toString(16));
 
+    // Ungefähre Orte in Münster, nur für die Demo-Karte
     stationen = [
-      { id: 1, name: "Skulptur am Aasee", text: "Demo-Text.", aktiv: true },
-      { id: 2, name: "Werk im Schlossgarten", text: "Demo-Text.", aktiv: true },
-      { id: 3, name: "Installation am Dom", text: "Demo-Text.", aktiv: true },
-      { id: 4, name: "Skulptur an der Promenade", text: "Demo-Text.", aktiv: true },
-      { id: 5, name: "Arbeit am Hafen", text: "Demo-Text.", aktiv: true },
-      { id: 6, name: "Werk am Prinzipalmarkt", text: "Demo-Text.", aktiv: true },
+      { id: 1, name: "Skulptur am Aasee", text: "Demo-Text.", aktiv: true, lat: 51.95640, lon: 7.61260 },
+      { id: 2, name: "Werk im Schlossgarten", text: "Demo-Text.", aktiv: true, lat: 51.96530, lon: 7.60970 },
+      { id: 3, name: "Installation am Dom", text: "Demo-Text.", aktiv: true, lat: 51.96300, lon: 7.62580 },
+      { id: 4, name: "Skulptur an der Promenade", text: "Demo-Text.", aktiv: true, lat: 51.95720, lon: 7.63190 },
+      { id: 5, name: "Arbeit am Hafen", text: "Demo-Text.", aktiv: true, lat: 51.95100, lon: 7.64220 },
+      { id: 6, name: "Werk am Prinzipalmarkt", text: "Demo-Text.", aktiv: true, lat: 51.96180, lon: 7.62850 },
     ];
     const sprachen = ["de", "en", "nl", "fr", "--"];
     const sprachGewicht = [70, 12, 10, 4, 4];
@@ -670,8 +828,13 @@
         b.classList.toggle("versteckt", b.dataset.bereich !== knopf.dataset.reiter));
       // Zeitraum-Filter ist bei Stationen und QR-Codes unnötig
       $("filter").classList.toggle("versteckt", ["stationen", "qr"].includes(knopf.dataset.reiter));
+      if (knopf.dataset.reiter === "karte") oeffneKarte(); else stoppeAbspielen();
     };
   });
+
+  $("k-tag").oninput = () => { stoppeAbspielen(); zeichneKarte(); };
+  $("k-abspielen").onclick = schalteAbspielen;
+  $("s-ort-weg").onclick = () => { if (ortWahl) ortWahl.leeren(); };
 
   $("von").onchange = zeichneAlles;
   $("bis").onchange = zeichneAlles;

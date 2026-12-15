@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Auswertung – Kunst zählt</title>
-<link rel="stylesheet" href="css/stil.css?v=20261214">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="css/stil.css?v=20261215">
 </head>
 <body class="admin">
   <header class="kopf">
@@ -37,6 +39,7 @@
       <button data-reiter="uebersicht" class="aktiv">Übersicht</button>
       <button data-reiter="zeit">Zeitverlauf</button>
       <button data-reiter="routen">Routen</button>
+      <button data-reiter="karte">Karte</button>
       <button data-reiter="einzeln">Einzelne Rundgänge</button>
       <button data-reiter="stationen">Stationen</button>
       <button data-reiter="qr">QR-Codes</button>
@@ -102,6 +105,22 @@
       </div>
     </section>
 
+    <!-- Karte -->
+    <section data-bereich="karte" class="versteckt">
+      <div class="karte">
+        <h2>Besucherströme</h2>
+        <p class="klein unter">Kreis = Scans an der Station · Pfeil = Personen, die direkt von einer Station
+          zur nächsten gegangen sind (nur mit Cookie-Zustimmung, als Luftlinie)</p>
+        <div class="karten-regler">
+          <button class="knopf leise klein-knopf" id="k-abspielen" type="button">▶ Abspielen</button>
+          <input type="range" id="k-tag" min="0" max="0" value="0" aria-label="Tag auswählen">
+          <span id="k-tag-text">alle Tage im Zeitraum</span>
+        </div>
+        <div class="landkarte" id="k-karte"></div>
+        <p class="klein" id="k-info" style="margin:8px 0 0"></p>
+      </div>
+    </section>
+
     <!-- Einzelne Rundgänge -->
     <section data-bereich="einzeln" class="versteckt">
       <div class="raster-2" style="margin-top:0">
@@ -146,6 +165,12 @@
             <button class="knopf leise klein-knopf versteckt" id="s-foto-weg" type="button">Foto entfernen</button>
           </div>
         </div>
+        <label>Standort auf der Karte</label>
+        <div class="landkarte klein" id="s-karte"></div>
+        <p class="klein" style="margin:6px 0">
+          <span id="s-ort-text">Auf die Karte klicken, um den Standort der Skulptur zu setzen.</span>
+          <button class="knopf leise klein-knopf versteckt" id="s-ort-weg" type="button">Standort entfernen</button>
+        </p>
         <div class="aktionen" style="margin-top:14px">
           <button class="knopf leise" id="s-abbrechen">Abbrechen</button>
           <button class="knopf" id="s-speichern">Speichern</button>
@@ -161,10 +186,13 @@
     </section>
   </div>
 
-  <script src="config.js?v=20261214"></script>
-  <script src="js/gemeinsam.js?v=20261214"></script>
+  <script src="config.js?v=20261215"></script>
+  <script src="js/gemeinsam.js?v=20261215"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="js/diagramme.js?v=20261214"></script>
-  <script src="js/admin.js?v=20261214"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="js/diagramme.js?v=20261215"></script>
+  <script src="js/karte.js?v=20261215"></script>
+  <script src="js/admin.js?v=20261215"></script>
 </body>
 </html>
