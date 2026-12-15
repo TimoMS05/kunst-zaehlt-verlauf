@@ -20,6 +20,10 @@ return [
     // Passwort für admin.html (mind. 8 Zeichen, selbst ausdenken)
     'admin_passwort' => 'HIER-EIN-EIGENES-PASSWORT',
 
+    // Geheimer Schlüssel für die senseBox mit Wärmebildkamera (mind. 16 Zeichen, zufällig).
+    // Derselbe Wert steht in esp32/kunstzaehlt_waerme/zugangsdaten.h bei SENSOR_TOKEN.
+    'sensor_token' => '',
+
     // Von welchen Websites aus darf die Schnittstelle benutzt werden?
     // (nur Protokoll + Domain, ohne Pfad und ohne "/" am Ende)
     'erlaubte_herkunft' => [

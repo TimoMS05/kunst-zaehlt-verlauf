@@ -16,8 +16,11 @@
 //
 // POST (JSON im Text):
 //   {aktion:"besuch", station_id, besucher_id, sprache}             (öffentlich)
+//   {aktion:"waerme", token, station_id, personen, verweil_s, qualitaet, minuten}
+//                                     (senseBox mit Wärmebildkamera, token = sensor_token
+//                                      aus konfiguration.php; meist einmal pro Minute)
 //   {aktion:"anmelden", passwort}                                   (Admin)
-//   {aktion:"daten", passwort}            -> alle Stationen und Besuche
+//   {aktion:"daten", passwort}            -> alle Stationen, Besuche und Wärmebild-Zählungen
 //   {aktion:"station_speichern", passwort, id, name, text, lat, lon}  (id 0 = neu,
 //                                     lat/lon = Standort für die Karte oder null)
 //   {aktion:"station_aktiv", passwort, id, aktiv}
@@ -115,6 +118,8 @@ try {
         switch ($d['aktion'] ?? '') {
             case 'besuch':
                 antworte(besuchEintragen($db, $d));
+            case 'waerme':
+                antworte(waermeEintragen($konfig, $db, $d));
             case 'anmelden':
                 pruefePasswort($konfig, $d);
                 tabellenAnlegen($db);
@@ -122,7 +127,8 @@ try {
             case 'daten':
                 pruefePasswort($konfig, $d);
                 tabellenAnlegen($db);
-                antworte(['stationen' => stationenLesen($db), 'besuche' => besucheLesen($db)]);
+                antworte(['stationen' => stationenLesen($db), 'besuche' => besucheLesen($db),
+                          'waerme' => waermeLesen($db)]);
             case 'station_speichern':
                 pruefePasswort($konfig, $d);
                 tabellenAnlegen($db);
@@ -231,6 +237,19 @@ function tabellenAnlegen(PDO $db): void
         CONSTRAINT bild_station FOREIGN KEY (station_id) REFERENCES kz_stationen (id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+    // Zählungen der Wärmebildkamera: nur Anzahlen, keine Bilder
+    $db->exec("CREATE TABLE IF NOT EXISTS kz_waerme (
+        id         BIGINT UNSIGNED   NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        station_id INT UNSIGNED      NOT NULL,
+        zeit       DATETIME          NOT NULL COMMENT 'UTC, Ende des Messzeitraums, vom Server gesetzt',
+        minuten    SMALLINT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Länge des Messzeitraums',
+        personen   INT UNSIGNED      NOT NULL COMMENT 'Personen, die mind. 3 s stehen blieben',
+        verweil_s  FLOAT             NULL     COMMENT 'mittlere Verweildauer in Sekunden',
+        qualitaet  FLOAT             NULL     COMMENT 'Anteil fehlerfrei gelesener Wärmebilder (0-1)',
+        INDEX station_zeit (station_id, zeit),
+        CONSTRAINT waerme_station FOREIGN KEY (station_id) REFERENCES kz_stationen (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
     if ((int)$db->query('SELECT COUNT(*) FROM kz_stationen')->fetchColumn() === 0) {
         $db->exec("INSERT INTO kz_stationen (name, text) VALUES ('Testskulptur', 'Hier steht später der Infotext zur Skulptur.')");
     }
@@ -250,6 +269,57 @@ function besuchEintragen(PDO $db, array $d): array
     $eintragen = $db->prepare('INSERT INTO kz_besuche (station_id, zeit, besucher_id, sprache) VALUES (?, UTC_TIMESTAMP(), ?, ?)');
     $eintragen->execute([$stationId, $besucher, $sprache]);
     return ['ok' => true];
+}
+
+// Zählung der Wärmebildkamera speichern (senseBox, meist einmal pro Minute)
+function waermeEintragen(array $konfig, PDO $db, array $d): array
+{
+    $richtig = (string)($konfig['sensor_token'] ?? '');
+    if (strlen($richtig) < 16) throw new KzFehler('In konfiguration.php fehlt sensor_token (mind. 16 Zeichen).');
+    if (!is_string($d['token'] ?? null) || !hash_equals($richtig, $d['token'])) {
+        sleep(1);
+        throw new KzFehler('Sensor-Token falsch.');
+    }
+
+    $stationId = (int)($d['station_id'] ?? 0);
+    pruefeStationVorhanden($db, $stationId);
+
+    $personen = $d['personen'] ?? null;
+    $minuten = $d['minuten'] ?? 1;
+    $verweil = $d['verweil_s'] ?? null;
+    $qualitaet = $d['qualitaet'] ?? null;
+    $istZahl = fn($w) => is_int($w) || is_float($w);
+    if (!is_int($personen) || $personen < 0 || $personen > 10000) throw new KzFehler('personen ungültig.');
+    if (!is_int($minuten) || $minuten < 1 || $minuten > 1440) throw new KzFehler('minuten ungültig.');
+    if ($verweil !== null && (!$istZahl($verweil) || $verweil < 0 || $verweil > 86400)) throw new KzFehler('verweil_s ungültig.');
+    if ($qualitaet !== null && (!$istZahl($qualitaet) || $qualitaet < 0 || $qualitaet > 1)) throw new KzFehler('qualitaet ungültig.');
+
+    $eintragen = $db->prepare('INSERT INTO kz_waerme (station_id, zeit, minuten, personen, verweil_s, qualitaet)
+                               VALUES (?, UTC_TIMESTAMP(), ?, ?, ?, ?)');
+    $eintragen->execute([$stationId, $minuten, $personen,
+                         $verweil === null ? null : (float)$verweil, $qualitaet === null ? null : (float)$qualitaet]);
+    return ['ok' => true];
+}
+
+// Wärmebild-Zählungen pro Station und Stunde zusammengefasst:
+// [station_id, Stundenbeginn in ms, Personen, mittlere Verweildauer oder null, Messminuten, Qualität oder null]
+function waermeLesen(PDO $db): array
+{
+    // "zeit" ist das Ende einer Messminute: 30 s abziehen, damit z. B. 14:00:02 noch zur Stunde 13 zählt
+    $abfrage = $db->query("SELECT station_id,
+            UNIX_TIMESTAMP(DATE_FORMAT(zeit - INTERVAL 30 SECOND, '%Y-%m-%d %H:00:00')) AS sek,
+            SUM(personen) AS personen,
+            SUM(personen * verweil_s) / NULLIF(SUM(IF(verweil_s IS NULL, 0, personen)), 0) AS verweil,
+            SUM(minuten) AS minuten,
+            AVG(qualitaet) AS qualitaet
+        FROM kz_waerme GROUP BY station_id, sek ORDER BY sek");
+    $liste = [];
+    while ($z = $abfrage->fetch(PDO::FETCH_ASSOC)) {
+        $liste[] = [(int)$z['station_id'], (int)$z['sek'] * 1000, (int)$z['personen'],
+                    $z['verweil'] === null ? null : round((float)$z['verweil'], 1), (int)$z['minuten'],
+                    $z['qualitaet'] === null ? null : round((float)$z['qualitaet'], 2)];
+    }
+    return $liste;
 }
 
 function stationenLesen(PDO $db): array

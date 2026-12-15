@@ -114,7 +114,7 @@ const Karte = (() => {
     return { linie, kopf };
   }
 
-  // daten = { punkte: [{id, name, ort:[lat,lon], scans, start, ende}],
+  // daten = { punkte: [{id, name, ort:[lat,lon], scans, start, ende, personen (Wärmebild) oder null}],
   //           wege:   [{von, nach, anzahl}] }   (von/nach = Stations-Nummern)
   function stroemeKarte(ziel) {
     const karte = neueKarte(ziel);
@@ -155,6 +155,7 @@ const Karte = (() => {
           .bindTooltip(String(p.id), { permanent: true, direction: "center", className: "karte-nr" })
           .bindPopup("<b>" + html(p.id + " · " + p.name) + "</b><br>"
             + zahl(p.scans) + " Scans<br>"
+            + (p.personen !== null && p.personen !== undefined ? zahl(p.personen) + " Personen laut Wärmebildkamera<br>" : "")
             + "Rundgang beginnt hier: " + zahl(p.start) + "<br>"
             + "Rundgang endet hier: " + zahl(p.ende))
           .addTo(ebene);

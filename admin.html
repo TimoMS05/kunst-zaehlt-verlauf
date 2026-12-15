@@ -7,7 +7,7 @@
 <title>Auswertung – Kunst zählt</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
   integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-<link rel="stylesheet" href="css/stil.css?v=20261215">
+<link rel="stylesheet" href="css/stil.css?v=20261216">
 </head>
 <body class="admin">
   <header class="kopf">
@@ -63,6 +63,12 @@
         <div class="karte"><h2>Scans pro Station</h2><p class="klein unter">alle Aufrufe über QR-Code</p><div id="ue-stationen"></div></div>
         <div class="karte"><h2>Sprachen</h2><p class="klein unter">aus der Browsereinstellung</p><div id="ue-sprachen"></div></div>
       </div>
+      <div class="karte" style="margin-top:16px">
+        <h2>QR-Codes und Wärmebildkamera</h2>
+        <p class="klein unter">Die Kamera zählt Personen, die mindestens 3 Sekunden vor der Skulptur stehen bleiben.
+          Verglichen werden nur Stunden, in denen die Kamera gemessen hat.</p>
+        <div id="ue-waerme"></div>
+      </div>
     </section>
 
     <!-- Zeitverlauf -->
@@ -83,6 +89,11 @@
           <p class="klein unter">alle Tage zusammen</p>
           <div id="z-stunden"></div>
         </div>
+      </div>
+      <div class="karte" style="margin-top:16px">
+        <h2>Wärmebild und QR-Scans nach Uhrzeit</h2>
+        <p class="klein unter">nur Stationen und Stunden mit Messung der Wärmebildkamera</p>
+        <div id="z-waerme-vergleich"></div>
       </div>
     </section>
 
@@ -186,13 +197,13 @@
     </section>
   </div>
 
-  <script src="config.js?v=20261215"></script>
-  <script src="js/gemeinsam.js?v=20261215"></script>
+  <script src="config.js?v=20261216"></script>
+  <script src="js/gemeinsam.js?v=20261216"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="js/diagramme.js?v=20261215"></script>
-  <script src="js/karte.js?v=20261215"></script>
-  <script src="js/admin.js?v=20261215"></script>
+  <script src="js/diagramme.js?v=20261216"></script>
+  <script src="js/karte.js?v=20261216"></script>
+  <script src="js/admin.js?v=20261216"></script>
 </body>
 </html>

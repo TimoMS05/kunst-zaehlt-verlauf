@@ -122,6 +122,41 @@ const Diagramm = (() => {
     ziel.appendChild(svg);
   }
 
+  // ---------- Zwei Reihen nach Stunde nebeneinander (Wärmebild und QR-Scans): je 24 Werte ----------
+  function vergleichProStunde(ziel, personen, scans) {
+    ziel.innerHTML = "";
+    const FARBE_A = "#d9822b", FARBE_B = "#1d4e89";
+    const breite = 900, hoehe = 240, links = 40, unten = 22, oben = 8;
+    const innenB = breite - links - 6, innenH = hoehe - unten - oben;
+    const max = Math.max(1, ...personen, ...scans);
+    const schritt = innenB / 24;
+    const svg = svgEl("svg", { viewBox: "0 0 " + breite + " " + hoehe, class: "diagramm", role: "img",
+                               "aria-label": "Personen laut Wärmebild und QR-Scans nach Uhrzeit" });
+    for (let i = 0; i <= 4; i++) {
+      const y = oben + innenH - innenH * i / 4;
+      svg.appendChild(svgEl("line", { x1: links, x2: breite - 6, y1: y, y2: y, stroke: "#e3e7ec" }));
+      svg.appendChild(svgEl("text", { x: links - 5, y: y + 4, "text-anchor": "end" }, zahl(Math.round(max * i / 4))));
+    }
+    const saeule = schritt * 0.36;
+    for (let h = 0; h < 24; h++) {
+      const x = links + h * schritt + schritt * 0.12;
+      const g = svgEl("g");
+      g.appendChild(svgEl("title", {}, h + "–" + (h + 1) + " Uhr: " + zahl(personen[h]) + " Personen (Wärmebild), "
+        + zahl(scans[h]) + " QR-Scans"));
+      const hA = innenH * personen[h] / max, hB = innenH * scans[h] / max;
+      g.appendChild(svgEl("rect", { x, y: oben + innenH - hA, width: saeule, height: hA, fill: FARBE_A, rx: 1 }));
+      g.appendChild(svgEl("rect", { x: x + saeule, y: oben + innenH - hB, width: saeule, height: hB, fill: FARBE_B, rx: 1 }));
+      svg.appendChild(g);
+      if (h % 2 === 0) svg.appendChild(svgEl("text", { x: x + saeule, y: hoehe - 6, "text-anchor": "middle" }, h));
+    }
+    ziel.appendChild(svg);
+    const legende = el("div", "legende");
+    const a = el("span", "", "Personen laut Wärmebild"); a.style.setProperty("--farbe", FARBE_A);
+    const b = el("span", "", "QR-Scans an derselben Station"); b.style.setProperty("--farbe", FARBE_B);
+    legende.append(a, b);
+    ziel.appendChild(legende);
+  }
+
   // ---------- Wärmekarte Wochentag × Stunde: matrix[7][24] ----------
   function waermekarte(ziel, matrix) {
     ziel.innerHTML = "";
@@ -157,5 +192,5 @@ const Diagramm = (() => {
     return kurz ? d + "." + m + "." : d + "." + m + "." + j;
   }
 
-  return { balkenListe, saeulenProTag, saeulenProStunde, waermekarte, zahl, el, kuerzen, formatTag };
+  return { balkenListe, saeulenProTag, saeulenProStunde, vergleichProStunde, waermekarte, zahl, el, kuerzen, formatTag };
 })();

@@ -12,7 +12,11 @@ auswerten, **in welcher Reihenfolge** Besucher die Skulpturen ansehen und **wann
 | --- | --- | --- |
 | Website | GitHub Pages | Infoseiten, Einwilligung, Auswertung |
 | Schnittstelle + Datenbank | IONOS-Webhosting (PHP + MySQL, Server in Deutschland) | speichert Stationen und Besuche |
-| Anzeige | senseBox Eye (ESP32) | zeigt die Gesamtzahl der Scans |
+| Anzeige | senseBox Eye (ESP32) | zeigt die Zahl der Scans |
+| Wärmebildkamera | senseBox Eye (ESP32) + MLX90640 | zählt Personen, die vor einer Skulptur stehen bleiben, und schickt die Anzahl pro Minute an `api.php` |
+
+Aus beiden Zählungen berechnet `admin.html` die **gemessene Scanquote** (QR-Scans ÷ Personen laut
+Wärmebild an derselben Station in denselben Stunden) und rechnet damit die Besucherzahl hoch.
 
 | Datei | Inhalt |
 | --- | --- |
@@ -26,6 +30,7 @@ auswerten, **in welcher Reihenfolge** Besucher die Skulpturen ansehen und **wann
 | `server/konfiguration.beispiel.php` | Vorlage für Datenbank-Zugang und Admin-Passwort |
 | `server/.htaccess` | sperrt alles außer `api.php` |
 | `esp32/kunstzaehlt_anzeige/` | Arduino-Sketch für das Display |
+| `esp32/kunstzaehlt_waerme/` | Arduino-Sketch für die Wärmebildkamera (Erkennung von der Wärmebildgruppe) |
 
 Ausprobieren ohne Datenbank: `admin.html?demo=1` zeigt die Auswertung mit erfundenen Daten.
 
@@ -62,11 +67,22 @@ denselben Ordner laden und bei `erlaubte_herkunft` die eigene Domain eintragen.
    speichern, WLAN und die Adresse von `api.php` eintragen. Diese Datei wird nicht hochgeladen (`.gitignore`).
 2. Arduino IDE: Board „senseBox MCU Eye“, Bibliotheken *Adafruit SSD1306* und *Adafruit GFX*, hochladen.
 
+### Wärmebildkamera
+
+1. In `konfiguration.php` auf IONOS eine Zeile `'sensor_token' => '…',` ergänzen: ein zufälliger
+   Wert mit mindestens 16 Zeichen.
+2. In `esp32/kunstzaehlt_waerme/` die Datei `zugangsdaten.beispiel.h` als `zugangsdaten.h` speichern,
+   WLAN, Adresse von `api.php` und denselben Wert bei `SENSOR_TOKEN` eintragen.
+3. Im Sketch `STATION_ID` auf die Station setzen, an der die Kamera steht.
+4. Arduino IDE: Board „senseBox MCU Eye“, Bibliothek *Adafruit MLX90640*, hochladen.
+   Im Serial Monitor (115200 Baud) erscheint jede Minute „Gesendet: … -> gespeichert“.
+
 ## Datenschutz
 
 - Ohne Zustimmung wird nur der Aufruf gezählt (Station, Zeit, Sprachkürzel), **ohne** Kennung.
 - Mit Zustimmung kommt eine zufällige Kennung aus dem Cookie `kz_id` dazu (30 Tage gültig).
 - In der Datenbank stehen keine IP-Adressen. Ohne Admin-Passwort kann niemand Besuche lesen.
+- Die Wärmebildkamera speichert und sendet keine Bilder, nur Anzahlen pro Minute.
 - Daten liegen bei IONOS in Deutschland. Den Auftragsverarbeitungsvertrag (AVV) im IONOS-Kundenbereich prüfen.
 - Vor dem echten Betrieb: Datenschutzhinweise und Einwilligungstext mit dem Datenschutzbeauftragten
   der Universität abstimmen, Platzhalter in `datenschutz.html` ausfüllen.

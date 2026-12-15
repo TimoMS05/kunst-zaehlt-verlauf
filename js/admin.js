@@ -21,6 +21,7 @@
 
   let stationen = [];   // {id, name, text, aktiv}
   let besuche = [];     // {id, station_id, t, besucher_id, sprache, tag, stunde, wtag}
+  let waerme = [];      // Wärmebildkamera pro Station und Stunde: {station_id, t, personen, verweil, minuten, qualitaet, tag, stunde}
   let bearbeiteId = 0;
   let gewaehlterBesucher = null;
   let fotoNeu = null;          // zugeschnittenes Foto als Data-URL, wartet aufs Speichern
@@ -133,6 +134,12 @@
     stationen = d.stationen;
     // Besuche kommen kompakt als Listen: [id, station_id, zeit in ms, besucher_id, sprache]
     besuche = d.besuche.map((b) => aufbereiten(b[0], b[1], b[2], b[3], b[4]));
+    // Wärmebild: [station_id, Stundenbeginn in ms, Personen, Verweildauer, Messminuten, Qualität]
+    waerme = (d.waerme || []).map((w) => waermeEintrag(w[0], w[1], w[2], w[3], w[4], w[5]));
+  }
+
+  function waermeEintrag(stationId, t, personen, verweil, minuten, qualitaet) {
+    return Object.assign({ station_id: stationId, t, personen, verweil, minuten, qualitaet }, zerlege(t));
   }
 
   function aufbereiten(id, stationId, t, besucherId, sprache) {
@@ -147,6 +154,39 @@
   function gefiltert() {
     const von = $("von").value, bis = $("bis").value;
     return besuche.filter((b) => (!von || b.tag >= von) && (!bis || b.tag <= bis));
+  }
+
+  function gefiltertWaerme() {
+    const von = $("von").value, bis = $("bis").value;
+    return waerme.filter((w) => (!von || w.tag >= von) && (!bis || w.tag <= bis));
+  }
+
+  // Wärmebild und QR-Scans vergleichen: nur Station + Stunde, in der die Kamera gemessen hat.
+  // Ergebnis pro Station und insgesamt, dazu beide Reihen nach Uhrzeit.
+  function vergleicheWaerme(liste, wliste) {
+    const schluessel = (x) => x.station_id + "|" + x.tag + "|" + x.stunde;
+    const gemessen = new Set(wliste.map(schluessel));
+    const proStation = new Map();
+    const eintrag = (id) => {
+      if (!proStation.has(id)) proStation.set(id, { personen: 0, scans: 0, verweilSumme: 0, mitVerweil: 0, minuten: 0 });
+      return proStation.get(id);
+    };
+    const nachStunde = { personen: new Array(24).fill(0), scans: new Array(24).fill(0) };
+    for (const w of wliste) {
+      const e = eintrag(w.station_id);
+      e.personen += w.personen;
+      e.minuten += w.minuten;
+      if (w.verweil !== null && w.personen) { e.verweilSumme += w.verweil * w.personen; e.mitVerweil += w.personen; }
+      nachStunde.personen[w.stunde] += w.personen;
+    }
+    for (const b of liste) {
+      if (!gemessen.has(schluessel(b))) continue;
+      eintrag(b.station_id).scans++;
+      nachStunde.scans[b.stunde]++;
+    }
+    let personen = 0, scans = 0;
+    for (const e of proStation.values()) { personen += e.personen; scans += e.scans; }
+    return { proStation, personen, scans, quote: personen ? scans / personen : null, nachStunde };
   }
 
   function stationsName(id) {
@@ -196,9 +236,10 @@
   function zeichneAlles() {
     const liste = gefiltert();
     const rundgaenge = berechneRundgaenge(liste);
+    const vergleich = vergleicheWaerme(liste, gefiltertWaerme());
     $("f-info").textContent = zahl(liste.length) + " von " + zahl(besuche.length) + " Scans im Zeitraum";
-    zeichneUebersicht(liste, rundgaenge);
-    zeichneZeitverlauf(liste);
+    zeichneUebersicht(liste, rundgaenge, vergleich);
+    zeichneZeitverlauf(liste, vergleich);
     zeichneRouten(liste, rundgaenge);
     if (stroeme) { stelleTageEin(liste); zeichneKarte(); }
     zeichneEinzelne(rundgaenge);
@@ -215,7 +256,7 @@
   }
 
   // ---------- Übersicht ----------
-  function zeichneUebersicht(liste, rundgaenge) {
+  function zeichneUebersicht(liste, rundgaenge, vergleich) {
     const k = $("kacheln");
     k.innerHTML = "";
     const mitId = liste.filter((b) => b.besucher_id).length;
@@ -225,8 +266,17 @@
     kachel(k, zahl(liste.filter((b) => b.tag === heute()).length), "Scans heute");
     kachel(k, zahl(rundgaenge.length), "Besucher mit Cookie", "verschiedene pseudonyme Kennungen");
     kachel(k, prozent(mitId, liste.length), "Zustimmung zum Cookie", "Anteil der Scans mit Kennung");
-    kachel(k, zahl(Math.round(liste.length * 100 / qMax)) + "–" + zahl(Math.round(liste.length * 100 / qMin)),
-      "hochgerechnete Besucher");
+    if (vergleich.quote) {
+      // Gemessene Scanquote: QR-Scans ÷ Personen laut Wärmebild (gleiche Station, gleiche Stunden)
+      kachel(k, prozent(vergleich.scans, vergleich.personen), "Scanquote (gemessen)",
+        zahl(vergleich.scans) + " Scans bei " + zahl(vergleich.personen) + " Personen laut Wärmebildkamera");
+      kachel(k, "ca. " + zahl(Math.round(liste.length / vergleich.quote)), "hochgerechnete Besucher",
+        "alle Scans im Zeitraum ÷ gemessene Scanquote (angenommen: an allen Stationen gleich)");
+    } else {
+      kachel(k, zahl(Math.round(liste.length * 100 / qMax)) + "–" + zahl(Math.round(liste.length * 100 / qMin)),
+        "hochgerechnete Besucher", "geschätzte Scanquote " + qMin + "–" + qMax + " % (noch keine Wärmebild-Daten)");
+    }
+    zeichneWaermeTabelle(vergleich);
 
     const proStation = new Map();
     for (const b of liste) proStation.set(b.station_id, (proStation.get(b.station_id) || 0) + 1);
@@ -239,8 +289,47 @@
     Diagramm.balkenListe($("ue-sprachen"),
       [...proSprache].map(([c, n]) => [c === "--" ? "unbekannt" : c, n]).sort((a, b) => b[1] - a[1]));  }
 
+  // Tabelle: pro Station mit Kamera Personen, Scans in derselben Zeit, Scanquote, Verweildauer
+  function zeichneWaermeTabelle(vergleich) {
+    const ziel = $("ue-waerme");
+    ziel.innerHTML = "";
+    if (!vergleich.proStation.size) {
+      ziel.appendChild(el("div", "leer", "Noch keine Daten der Wärmebildkamera im Zeitraum."));
+      return;
+    }
+    const tabelle = el("table", "liste");
+    const kopf = el("tr");
+    for (const [text, klasse] of [["Station", ""], ["Personen (Wärmebild)", "zahl"], ["QR-Scans gleiche Zeit", "zahl"],
+      ["Scanquote", "zahl"], ["Ø Verweildauer", "zahl nur-breit"], ["Messzeit", "zahl nur-breit"]]) {
+      kopf.appendChild(el("th", klasse, text));
+    }
+    const thead = el("thead");
+    thead.appendChild(kopf);
+    tabelle.appendChild(thead);
+    const tbody = el("tbody");
+    for (const [id, e] of [...vergleich.proStation].sort((a, b) => a[0] - b[0])) {
+      const tr = el("tr");
+      tr.appendChild(el("td", "", id + " · " + stationsName(id)));
+      tr.appendChild(el("td", "zahl", zahl(e.personen)));
+      tr.appendChild(el("td", "zahl", zahl(e.scans)));
+      tr.appendChild(el("td", "zahl", prozent(e.scans, e.personen)));
+      tr.appendChild(el("td", "zahl nur-breit", e.mitVerweil ? Math.round(e.verweilSumme / e.mitVerweil) + " s" : "–"));
+      const stunden = e.minuten / 60;
+      tr.appendChild(el("td", "zahl nur-breit", stunden >= 1 ? zahl(Math.round(stunden)) + " h" : Math.round(e.minuten) + " Min."));
+      tbody.appendChild(tr);
+    }
+    tabelle.appendChild(tbody);
+    ziel.appendChild(tabelle);
+  }
+
   // ---------- Zeitverlauf ----------
-  function zeichneZeitverlauf(liste) {
+  function zeichneZeitverlauf(liste, vergleich) {
+    if (vergleich.personen || vergleich.scans) {
+      Diagramm.vergleichProStunde($("z-waerme-vergleich"), vergleich.nachStunde.personen, vergleich.nachStunde.scans);
+    } else {
+      $("z-waerme-vergleich").innerHTML = "";
+      $("z-waerme-vergleich").appendChild(el("div", "leer", "Noch keine Daten der Wärmebildkamera im Zeitraum."));
+    }
     // Scans pro Tag, auch Tage ohne Scans
     const proTag = new Map();
     for (const b of liste) {
@@ -399,6 +488,12 @@
       }
     }
 
+    // Personen laut Wärmebildkamera (nur Stationen mit Kamera)
+    const personen = new Map();
+    for (const w of gefiltertWaerme()) {
+      if (!tag || w.tag === tag) personen.set(w.station_id, (personen.get(w.station_id) || 0) + w.personen);
+    }
+
     const mitOrt = relevanteStationen(liste).filter(hatOrt);
     const ohneOrt = relevanteStationen(liste).filter((s) => !hatOrt(s));
     const ids = new Set(mitOrt.map((s) => s.id));
@@ -412,6 +507,7 @@
       punkte: mitOrt.map((s) => ({
         id: s.id, name: s.name, ort: [s.lat, s.lon],
         scans: scans.get(s.id) || 0, start: start.get(s.id) || 0, ende: ende.get(s.id) || 0,
+        personen: personen.has(s.id) ? personen.get(s.id) : null,
       })),
       wege: gezeigt,
     });
@@ -814,6 +910,27 @@
       }
     }
     besuche.sort((a, b) => a.t - b.t);
+
+    // Wärmebildkamera an Station 1 und 2, jeweils 9–19 Uhr: etwa 8–13 Personen pro Scan
+    const scansProStunde = new Map();
+    for (const b of besuche) {
+      const k = b.station_id + "|" + b.tag + "|" + b.stunde;
+      scansProStunde.set(k, (scansProStunde.get(k) || 0) + 1);
+    }
+    waerme = [];
+    for (let d = 0; d <= 20; d++) {
+      const tag = tagPlus(startTag, d);
+      const versatz = zerlege(Date.parse(tag + "T12:00:00Z")).stunde - 12;   // Winter-/Sommerzeit
+      for (const station of [1, 2]) {
+        for (let stunde = 9; stunde <= 18; stunde++) {
+          const scans = scansProStunde.get(station + "|" + tag + "|" + stunde) || 0;
+          const personen = Math.round(scans * (8 + zufall() * 5) + zufall() * 4);
+          const t = Date.parse(tag + "T00:00:00Z") + (stunde - versatz) * 3600000;
+          waerme.push(waermeEintrag(station, t, personen, Math.round(200 + zufall() * 600) / 10, 60,
+            Math.round((0.95 + zufall() * 0.05) * 100) / 100));
+        }
+      }
+    }
   }
 
 
