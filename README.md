@@ -61,6 +61,21 @@ enthalten; es muss unter *Domains & SSL* aktiv sein.
 Die Website kann statt auf GitHub Pages auch komplett auf IONOS liegen: dann alle Dateien in
 denselben Ordner laden und bei `erlaubte_herkunft` die eigene Domain eintragen.
 
+### Automatisches Hochladen von api.php
+
+Ändert sich `server/api.php` auf `main`, lädt GitHub die Datei per SFTP zu IONOS hoch (`.github/workflows/api-hochladen.yml`) und prüft danach, ob `api.php` antwortet.
+Dafür braucht niemand den IONOS-Kundenzugang, nur Schreibrechte im Repository.
+Einrichtung: einen eigenen SFTP-Benutzer bei IONOS anlegen und die Werte unter
+*Settings → Secrets and variables → Actions* eintragen (Liste im Kopf der Workflow-Datei).
+`konfiguration.php` wird dabei nie angefasst.
+
+### Daten exportieren
+
+Im Admin-Panel laden „Scans als CSV“ und „Wärmebild als CSV“ die Daten des gewählten Zeitraums
+herunter (Trennzeichen `;`, Dezimalkomma, öffnet direkt in Excel; in Python:
+`pandas.read_csv(datei, sep=";", decimal=",")`). Statt der Cookie-Kennung steht eine laufende
+Besuchernummer (B0001 …). CSV-Dateien nicht ins Repository legen (stehen in der `.gitignore`).
+
 ### ESP32-Anzeige
 
 1. In `esp32/kunstzaehlt_anzeige/` die Datei `zugangsdaten.beispiel.h` kopieren, als `zugangsdaten.h`

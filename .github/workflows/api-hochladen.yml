@@ -1,0 +1,83 @@
+# =====================================================================
+# Lädt server/api.php automatisch per SFTP zu IONOS hoch,
+# sobald sie sich auf main ändert. Von Hand starten:
+# GitHub → Actions → "api.php zu IONOS hochladen" → "Run workflow".
+#
+# Einstellungen unter Settings → Secrets and variables → Actions:
+#   Secret    SFTP_PASSWORT  Passwort des SFTP-Benutzers (nur dort, nie im Code)
+#   Variable  SFTP_SERVER    z. B. access-123456789.webspace-data.io
+#   Variable  SFTP_BENUTZER  SFTP-Benutzername
+#   Variable  SFTP_ORDNER    Ordner mit api.php, z. B. kunst-zaehlt
+#   Variable  SFTP_HOSTKEY   Fingerabdruck des Servers (Zeile aus ssh-keyscan)
+#   Variable  API_URL        Adresse von api.php zum Prüfen nach dem Hochladen
+#
+# konfiguration.php liegt nicht im Repository und wird nie angefasst.
+# Das Repository ist öffentlich, die Protokolle also auch: Daher gibt
+# dieser Ablauf weder Servername noch Benutzername noch Dateilisten aus.
+# =====================================================================
+name: api.php zu IONOS hochladen
+
+on:
+  push:
+    branches: [main]
+    paths: ["server/api.php"]
+  workflow_dispatch:
+
+# nie zwei Uploads gleichzeitig
+concurrency: ionos-upload
+
+permissions:
+  contents: read
+
+jobs:
+  hochladen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PHP-Syntax prüfen (fehlerhafte Datei gar nicht erst hochladen)
+        run: php -l server/api.php
+
+      - name: lftp installieren
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp > /dev/null
+
+      - name: Fingerabdruck des Servers hinterlegen
+        env:
+          HOSTKEY: ${{ vars.SFTP_HOSTKEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$HOSTKEY" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Hochladen
+        env:
+          SERVER: ${{ vars.SFTP_SERVER }}
+          BENUTZER: ${{ vars.SFTP_BENUTZER }}
+          ORDNER: ${{ vars.SFTP_ORDNER }}
+          LFTP_PASSWORD: ${{ secrets.SFTP_PASSWORT }}
+        run: |
+          if [ -z "$SERVER" ] || [ -z "$BENUTZER" ] || [ -z "$ORDNER" ] || [ -z "$LFTP_PASSWORD" ]; then
+            echo "::error::SFTP-Einstellungen fehlen (siehe Kopf dieser Datei)."
+            exit 1
+          fi
+          # Sicherheitsprüfung vor dem Hochladen: Im Zielordner müssen api.php und
+          # konfiguration.php schon liegen, sonst ist es der falsche Ordner.
+          lftp --env-password -u "$BENUTZER" "sftp://$SERVER" -e "
+            set sftp:connect-program 'ssh -a -x -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts';
+            set net:max-retries 2; set net:timeout 20;
+            cd '$ORDNER' || exit 1;
+            cls api.php konfiguration.php > /dev/null || exit 1;
+            put server/api.php -o api.php;
+            bye" || { echo "::error::Hochladen fehlgeschlagen: Passwort, Fingerabdruck oder SFTP_ORDNER prüfen."; exit 1; }
+          echo "api.php hochgeladen."
+
+      - name: Schnittstelle prüfen
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          antwort=$(curl -fsS --max-time 20 "$API_URL?aktion=anzahl")
+          echo "Antwort von api.php: $antwort"
+          if ! [[ "$antwort" =~ ^[0-9]+$ ]]; then
+            echo "::error::api.php antwortet nicht mit einer Zahl."
+            exit 1
+          fi

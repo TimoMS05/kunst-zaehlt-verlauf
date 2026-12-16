@@ -804,6 +804,70 @@
     zeichneAlles();
   }
 
+  // ---------- Export als CSV (für Excel, Python, R …) ----------
+  // Trennzeichen ";" und Komma als Dezimalzeichen: So öffnet ein deutsches Excel die Datei direkt.
+  // In Python: pandas.read_csv(datei, sep=";", decimal=",")
+
+  function csvFeld(wert) {
+    if (wert === null || wert === undefined) return "";
+    let text = typeof wert === "number" ? String(wert).replace(".", ",") : String(wert);
+    if (/^[=+\-@]/.test(text) && typeof wert !== "number") text = "'" + text;   // keine Formeln in Excel
+    return /[;"\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  }
+
+  function ladeCsv(dateiname, kopf, zeilen) {
+    const text = "﻿" + [kopf, ...zeilen].map((z) => z.map(csvFeld).join(";")).join("\r\n") + "\r\n";
+    const adresse = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+    const link = el("a");
+    link.href = adresse;
+    link.download = dateiname;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(adresse), 1000);
+  }
+
+  function zeitraumImNamen() {
+    const von = $("von").value, bis = $("bis").value;
+    return von || bis ? "_" + (von || "anfang") + "_bis_" + (bis || heute()) : "_bis_" + heute();
+  }
+
+  const uhrzeitSek = (ms) => new Date(ms).toLocaleTimeString("de-DE",
+    { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+  // Alle Scans im Zeitraum. Statt der Cookie-Kennung steht eine laufende Nummer (B0001 …):
+  // Rundgänge bleiben auswertbar, die echte Kennung verlässt die Datenbank nicht.
+  function exportiereScans() {
+    const liste = gefiltert();
+    const nummern = new Map();
+    const besucher = (id) => {
+      if (!id) return "";
+      if (!nummern.has(id)) nummern.set(id, "B" + String(nummern.size + 1).padStart(4, "0"));
+      return nummern.get(id);
+    };
+    ladeCsv("kunst-zaehlt_scans" + zeitraumImNamen() + ".csv",
+      ["Datum", "Uhrzeit", "Station_Nr", "Station", "Besucher", "Sprache"],
+      liste.map((b) => [b.tag, uhrzeitSek(b.t), b.station_id, stationsName(b.station_id),
+        besucher(b.besucher_id), b.sprache === "--" ? "" : b.sprache]));
+  }
+
+  // Wärmebild pro Station und Stunde, daneben die QR-Scans derselben Station in derselben Stunde
+  function exportiereWaerme() {
+    const wliste = gefiltertWaerme();
+    if (!wliste.length) { $("f-info").textContent = "Keine Daten der Wärmebildkamera im Zeitraum."; return; }
+    const scans = new Map();
+    for (const b of gefiltert()) {
+      const k = b.station_id + "|" + b.tag + "|" + b.stunde;
+      scans.set(k, (scans.get(k) || 0) + 1);
+    }
+    ladeCsv("kunst-zaehlt_waermebild" + zeitraumImNamen() + ".csv",
+      ["Datum", "Stunde", "Station_Nr", "Station", "Personen_Waermebild", "QR_Scans", "Verweildauer_s",
+        "Messminuten", "Qualitaet"],
+      [...wliste].sort((a, b) => a.t - b.t || a.station_id - b.station_id).map((w) => [
+        w.tag, w.stunde, w.station_id, stationsName(w.station_id), w.personen,
+        scans.get(w.station_id + "|" + w.tag + "|" + w.stunde) || 0, w.verweil, w.minuten, w.qualitaet]));
+  }
+
   // ---------- QR-Codes ----------
   function qrSvg(text) {
     const qr = qrcode(0, "M");   // Größe automatisch, 15 % Fehlerkorrektur
@@ -956,6 +1020,8 @@
   $("von").onchange = zeichneAlles;
   $("bis").onchange = zeichneAlles;
   $("f-alles").onclick = () => { $("von").value = ""; $("bis").value = ""; zeichneAlles(); };
+  $("f-export-scans").onclick = exportiereScans;
+  $("f-export-waerme").onclick = exportiereWaerme;
   $("f-neu").onclick = async () => {
     if (!demo) {
       try { await ladeDaten(); } catch (e) { $("f-info").textContent = "Fehler: " + e.message; return; }
