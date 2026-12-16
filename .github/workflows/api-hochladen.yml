@@ -60,6 +60,12 @@ jobs:
             echo "::error::SFTP-Einstellungen fehlen (siehe Kopf dieser Datei)."
             exit 1
           fi
+          # Beim Einfügen ins Secret rutschen leicht Leerzeichen oder ein Zeilenumbruch mit: entfernen
+          trimme() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; printf '%s' "${s%"${s##*[![:space:]]}"}"; }
+          [ "$(trimme "$LFTP_PASSWORD")" != "$LFTP_PASSWORD" ] && echo "::warning::SFTP_PASSWORT hatte Leerzeichen am Anfang oder Ende, wurden entfernt."
+          export LFTP_PASSWORD="$(trimme "$LFTP_PASSWORD")"
+          BENUTZER="$(trimme "$BENUTZER")"
+          SERVER="$(trimme "$SERVER")"
           # Sicherheitsprüfung vor dem Hochladen: Im Zielordner müssen api.php und
           # konfiguration.php schon liegen, sonst ist es der falsche Ordner.
           lftp --env-password -u "$BENUTZER" "sftp://$SERVER" -e "
