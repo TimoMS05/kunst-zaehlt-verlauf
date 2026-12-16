@@ -5,15 +5,15 @@
 #
 # Einstellungen unter Settings → Secrets and variables → Actions:
 #   Secret    SFTP_PASSWORT  Passwort des SFTP-Benutzers (nur dort, nie im Code)
-#   Variable  SFTP_SERVER    z. B. access-123456789.webspace-data.io
-#   Variable  SFTP_BENUTZER  SFTP-Benutzername
+#   Secret    SFTP_SERVER    z. B. access-123456789.webspace-host.com
+#   Secret    SFTP_BENUTZER  SFTP-Benutzername
 #   Variable  SFTP_ORDNER    Ordner mit api.php, z. B. kunst-zaehlt
-#   Variable  SFTP_HOSTKEY   Fingerabdruck des Servers (Zeile aus ssh-keyscan)
+#   Secret    SFTP_HOSTKEY   Fingerabdruck des Servers (Zeile aus ssh-keyscan)
 #   Variable  API_URL        Adresse von api.php zum Prüfen nach dem Hochladen
 #
 # konfiguration.php liegt nicht im Repository und wird nie angefasst.
-# Das Repository ist öffentlich, die Protokolle also auch: Daher gibt
-# dieser Ablauf weder Servername noch Benutzername noch Dateilisten aus.
+# Das Repository ist öffentlich, die Protokolle also auch: Server und Benutzer
+# sind deshalb Secrets (GitHub zeigt sie im Protokoll nur als ***).
 # =====================================================================
 name: api.php zu IONOS hochladen
 
@@ -43,7 +43,7 @@ jobs:
 
       - name: Fingerabdruck des Servers hinterlegen
         env:
-          HOSTKEY: ${{ vars.SFTP_HOSTKEY }}
+          HOSTKEY: ${{ secrets.SFTP_HOSTKEY }}
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "$HOSTKEY" > ~/.ssh/known_hosts
@@ -51,8 +51,8 @@ jobs:
 
       - name: Hochladen
         env:
-          SERVER: ${{ vars.SFTP_SERVER }}
-          BENUTZER: ${{ vars.SFTP_BENUTZER }}
+          SERVER: ${{ secrets.SFTP_SERVER }}
+          BENUTZER: ${{ secrets.SFTP_BENUTZER }}
           ORDNER: ${{ vars.SFTP_ORDNER }}
           LFTP_PASSWORD: ${{ secrets.SFTP_PASSWORT }}
         run: |
