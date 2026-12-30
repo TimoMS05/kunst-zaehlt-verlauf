@@ -9,6 +9,8 @@
 //       - "Zustimmen": mit pseudonymer Besucher-Kennung (für den Verlauf)
 //       - "Ablehnen":  ohne Kennung (nur Zählung)
 //     Wer gar nichts anklickt, wird beim Verlassen ohne Kennung gezählt.
+//  4. Danach kommen die freiwilligen Fragen aus dem Admin-Panel, höchstens
+//     einmal in 30 Tagen. Die Antworten werden ohne Kennung gespeichert.
 // =====================================================================
 
 (async () => {
@@ -64,14 +66,93 @@
     $("einwilligung").classList.add("versteckt");
   }
 
-  $("ew-ja").onclick = () => { KZ.willigeEin(); hinweisSchliessen(); melden(false); };
-  $("ew-nein").onclick = () => { KZ.lehneAb(); hinweisSchliessen(); melden(false); };
+  $("ew-ja").onclick = () => { KZ.willigeEin(); hinweisSchliessen(); melden(false); umfrageAnbieten(); };
+  $("ew-nein").onclick = () => { KZ.lehneAb(); hinweisSchliessen(); melden(false); umfrageAnbieten(); };
+
+  // ---------- Umfrage ----------
+  let fragen = null;   // [{id, text, antworten: [{wert, text}]}], wird erst bei Bedarf geladen
+
+  function umfrageKnoepfe(liste, nebeneinander) {
+    const ziel = $("uf-knoepfe");
+    ziel.className = nebeneinander ? "knoepfe" : "antworten";
+    ziel.replaceChildren(...liste.map(([text, klasse, aktion]) => {
+      const knopf = document.createElement("button");
+      knopf.type = "button";
+      knopf.className = klasse;
+      knopf.textContent = text;
+      knopf.onclick = aktion;
+      return knopf;
+    }));
+  }
+
+  function umfrageInhalt(stand, titel, text) {
+    $("uf-stand").textContent = stand;
+    $("uf-stand").classList.toggle("versteckt", !stand);
+    $("uf-titel").textContent = titel;
+    $("uf-text").textContent = text;
+    $("uf-text").classList.toggle("versteckt", !text);
+    $("umfrage").classList.remove("versteckt");
+    $("umfrage").scrollTop = 0;
+  }
+
+  function umfrageSchliessen() {
+    $("umfrage").classList.add("versteckt");
+  }
+
+  // Lädt die Fragen und bietet sie an. Wer schon gefragt wurde, sieht nur noch den Link unten
+  // auf der Seite (nach "Nein, danke") oder gar nichts mehr (nach dem Beantworten).
+  async function umfrageAnbieten() {
+    if (!station || KZ.umfrageStand() === "ja") return;
+    if (!fragen) {
+      try { fragen = await KZ.lesen({ aktion: "fragen" }); } catch (e) { return; }   // dann eben ohne Fragen
+    }
+    if (!Array.isArray(fragen) || !fragen.length) return;
+    $("umfrage-link").classList.remove("versteckt");
+    if (KZ.umfrageStand() === null) umfrageStarten();
+  }
+
+  function umfrageStarten() {
+    const n = fragen.length;
+    umfrageInhalt("", "Möchten Sie uns " + (n === 1 ? "eine kurze Frage" : n + " kurze Fragen") + " beantworten?",
+      "Das ist freiwillig. Ihre Antworten speichern wir ohne Namen und ohne Kennung.");
+    umfrageKnoepfe([
+      ["Nein, danke", "knopf leise", () => { KZ.umfrageMerken("nein"); umfrageSchliessen(); }],
+      ["Ja, gern", "knopf", () => zeigeFrage(0)],
+    ], true);
+  }
+
+  function zeigeFrage(nr) {
+    if (nr >= fragen.length) { umfrageEnde(); return; }
+    const frage = fragen[nr];
+    const weiter = () => {
+      KZ.umfrageMerken("ja");                       // ab der ersten Antwort nicht noch einmal fragen
+      $("umfrage-link").classList.add("versteckt");
+      zeigeFrage(nr + 1);
+    };
+    umfrageInhalt(fragen.length > 1 ? "Frage " + (nr + 1) + " von " + fragen.length : "", frage.text, "");
+    umfrageKnoepfe([
+      ...frage.antworten.map((a) => [a.text, "knopf leise", () => {
+        KZ.antwortMelden(frage.id, a.wert, station.id).catch(() => { /* offline: dann eben nicht */ });
+        weiter();
+      }]),
+      ["Überspringen", "textknopf", weiter],
+    ], false);
+    $("uf-titel").focus({ preventScroll: true });   // Vorleseprogramme lesen die neue Frage vor
+  }
+
+  function umfrageEnde() {
+    umfrageInhalt("", "Vielen Dank!", "Viel Freude bei den Skulpturen.");
+    umfrageKnoepfe([["Schließen", "knopf", umfrageSchliessen]], false);
+  }
+
+  $("umfrage-oeffnen").onclick = (e) => { e.preventDefault(); umfrageStarten(); };
 
   if (KZ.einwilligung() === null) {
     if (station) $("einwilligung").classList.remove("versteckt");
   } else {
     if (KZ.einwilligung() === "ja") KZ.willigeEin();   // Laufzeit des Cookies verlängern
     melden(false);
+    umfrageAnbieten();
   }
 
   // Seite wird verlassen, ohne dass entschieden wurde -> nur zählen, ohne Kennung

@@ -11,21 +11,28 @@
 //   api.php?aktion=station&id=3    -> eine Station {id, name, text, bild} oder null
 //                                     (bild = Versionsnummer des Fotos oder null)
 //   api.php?aktion=bild&id=3       -> das Foto der Station (JPEG)
+//   api.php?aktion=fragen          -> aktive Umfrage-Fragen [{id, text, antworten: [{wert, text}]}]
 //   api.php?aktion=anzahl          -> Gesamtzahl der Scans als reine Zahl (ESP32)
 //   api.php?aktion=anzahl&station=2 -> nur die Scans von Station 2
 //
 // POST (JSON im Text):
 //   {aktion:"besuch", station_id, besucher_id, sprache}             (öffentlich)
+//   {aktion:"antwort", frage_id, antwort, station_id}               (öffentlich, ohne Kennung)
 //   {aktion:"waerme", token, station_id, personen, verweil_s, qualitaet, minuten}
 //                                     (senseBox mit Wärmebildkamera, token = sensor_token
 //                                      aus konfiguration.php; meist einmal pro Minute)
 //   {aktion:"anmelden", passwort}                                   (Admin)
-//   {aktion:"daten", passwort}            -> alle Stationen, Besuche und Wärmebild-Zählungen
+//   {aktion:"daten", passwort}            -> alle Stationen, Besuche, Wärmebild-Zählungen,
+//                                     Fragen und Antworten
 //   {aktion:"station_speichern", passwort, id, name, text, lat, lon}  (id 0 = neu,
 //                                     lat/lon = Standort für die Karte oder null)
 //   {aktion:"station_aktiv", passwort, id, aktiv}
 //   {aktion:"bild_speichern", passwort, id, bild}   (bild = JPEG als Base64)
 //   {aktion:"bild_loeschen", passwort, id}
+//   {aktion:"frage_speichern", passwort, id, text, typ, antworten}  (id 0 = neu,
+//                                     typ = "auswahl" oder "stationen")
+//   {aktion:"frage_aktiv", passwort, id, aktiv}
+//   {aktion:"fragen_reihenfolge", passwort, ids}
 //
 // Fehler kommen als {"fehler": "..."} zurück.
 // =====================================================================
@@ -79,6 +86,9 @@ try {
             antworte($z ? ['id' => (int)$z['id'], 'name' => $z['name'], 'text' => $z['text'],
                            'bild' => bildVersion($db, (int)$z['id'])] : null);
         }
+        if ($aktion === 'fragen') {
+            antworte(fragenOeffentlich($db));
+        }
         if ($aktion === 'bild') {
             $abfrage = $db->prepare('SELECT typ, daten FROM kz_bilder WHERE station_id = ?');
             $abfrage->execute([(int)($_GET['id'] ?? 0)]);
@@ -118,6 +128,8 @@ try {
         switch ($d['aktion'] ?? '') {
             case 'besuch':
                 antworte(besuchEintragen($db, $d));
+            case 'antwort':
+                antworte(antwortEintragen($db, $d));
             case 'waerme':
                 antworte(waermeEintragen($konfig, $db, $d));
             case 'anmelden':
@@ -128,7 +140,8 @@ try {
                 pruefePasswort($konfig, $d);
                 tabellenAnlegen($db);
                 antworte(['stationen' => stationenLesen($db), 'besuche' => besucheLesen($db),
-                          'waerme' => waermeLesen($db)]);
+                          'waerme' => waermeLesen($db),
+                          'fragen' => fragenLesen($db, false), 'antworten' => antwortenLesen($db)]);
             case 'station_speichern':
                 pruefePasswort($konfig, $d);
                 tabellenAnlegen($db);
@@ -152,6 +165,22 @@ try {
                 $abfrage = $db->prepare('DELETE FROM kz_bilder WHERE station_id = ?');
                 $abfrage->execute([$id]);
                 antworte(['ok' => true]);
+            case 'frage_speichern':
+                pruefePasswort($konfig, $d);
+                tabellenAnlegen($db);
+                antworte(frageSpeichern($db, $d));
+            case 'frage_aktiv':
+                pruefePasswort($konfig, $d);
+                tabellenAnlegen($db);
+                $id = (int)($d['id'] ?? 0);
+                frageHolen($db, $id);
+                $abfrage = $db->prepare('UPDATE kz_fragen SET aktiv = ? WHERE id = ?');
+                $abfrage->execute([!empty($d['aktiv']) ? 1 : 0, $id]);
+                antworte(['ok' => true]);
+            case 'fragen_reihenfolge':
+                pruefePasswort($konfig, $d);
+                tabellenAnlegen($db);
+                antworte(fragenSortieren($db, $d));
         }
         antworte(['fehler' => 'Unbekannte Aktion']);
     }
@@ -252,6 +281,36 @@ function tabellenAnlegen(PDO $db): void
 
     if ((int)$db->query('SELECT COUNT(*) FROM kz_stationen')->fetchColumn() === 0) {
         $db->exec("INSERT INTO kz_stationen (name, text) VALUES ('Testskulptur', 'Hier steht später der Infotext zur Skulptur.')");
+    }
+
+    // Umfrage: Fragen, im Admin-Panel änderbar
+    $db->exec("CREATE TABLE IF NOT EXISTS kz_fragen (
+        id          INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        text        VARCHAR(160) NOT NULL,
+        typ         VARCHAR(12)  NOT NULL COMMENT 'auswahl = eigene Antworten, stationen = Liste der Skulpturen',
+        antworten   TEXT         NOT NULL COMMENT 'JSON-Liste, nur bei typ auswahl',
+        reihenfolge INT          NOT NULL DEFAULT 0,
+        aktiv       TINYINT(1)   NOT NULL DEFAULT 1
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    // Antworten: bewusst ohne Kennung und nur mit dem Tag (keine Uhrzeit),
+    // damit sie sich nicht einem Besuch in kz_besuche zuordnen lassen
+    $db->exec("CREATE TABLE IF NOT EXISTS kz_antworten (
+        id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        frage_id   INT UNSIGNED    NOT NULL,
+        station_id INT UNSIGNED    NOT NULL COMMENT 'Station, an der geantwortet wurde',
+        tag        DATE            NOT NULL COMMENT 'Kalendertag in Münster',
+        antwort    VARCHAR(60)     CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT 'Text oder Stationsnummer',
+        INDEX frage_tag (frage_id, tag),
+        CONSTRAINT antwort_frage FOREIGN KEY (frage_id) REFERENCES kz_fragen (id),
+        CONSTRAINT antwort_station FOREIGN KEY (station_id) REFERENCES kz_stationen (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    if ((int)$db->query('SELECT COUNT(*) FROM kz_fragen')->fetchColumn() === 0) {
+        $neu = $db->prepare('INSERT INTO kz_fragen (text, typ, antworten, reihenfolge) VALUES (?, ?, ?, ?)');
+        $neu->execute(['Mit wie vielen Personen sind Sie unterwegs?', 'auswahl',
+                       json_encode(['Allein', 'Zu zweit', '3–4 Personen', '5 oder mehr'], JSON_UNESCAPED_UNICODE), 1]);
+        $neu->execute(['Welche ist Ihre Lieblingsskulptur?', 'stationen', '[]', 2]);
     }
 }
 
@@ -431,4 +490,128 @@ function leseOrt(array $d): array
     }
     // Als Text mit 6 Nachkommastellen (ca. 10 cm genau), passend zu DECIMAL(9,6)
     return [number_format((float)$lat, 6, '.', ''), number_format((float)$lon, 6, '.', '')];
+}
+
+
+// ---------- Umfrage ----------
+
+// Alle Fragen in der eingestellten Reihenfolge
+function fragenLesen(PDO $db, bool $nurAktive): array
+{
+    $zeilen = $db->query('SELECT id, text, typ, antworten, aktiv FROM kz_fragen'
+        . ($nurAktive ? ' WHERE aktiv = 1' : '') . ' ORDER BY reihenfolge, id')->fetchAll(PDO::FETCH_ASSOC);
+    return array_map(fn($z) => [
+        'id' => (int)$z['id'], 'text' => $z['text'], 'typ' => $z['typ'],
+        'antworten' => json_decode($z['antworten'], true) ?: [], 'aktiv' => (bool)$z['aktiv'],
+    ], $zeilen);
+}
+
+// Für die Besucherseite: aktive Fragen mit fertigen Antwortmöglichkeiten.
+// "wert" wird gespeichert, "text" angezeigt.
+function fragenOeffentlich(PDO $db): array
+{
+    try {
+        $fragen = fragenLesen($db, true);
+    } catch (PDOException $e) {
+        return [];   // Tabelle gibt es noch nicht (vor dem ersten Admin-Login): dann eben keine Fragen
+    }
+    $stationen = $db->query('SELECT id, name FROM kz_stationen WHERE aktiv = 1 ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+    $liste = [];
+    foreach ($fragen as $f) {
+        $antworten = $f['typ'] === 'stationen'
+            ? array_map(fn($z) => ['wert' => (string)$z['id'], 'text' => $z['name']], $stationen)
+            : array_map(fn($a) => ['wert' => $a, 'text' => $a], $f['antworten']);
+        if ($antworten) $liste[] = ['id' => $f['id'], 'text' => $f['text'], 'antworten' => $antworten];
+    }
+    return $liste;
+}
+
+function antwortEintragen(PDO $db, array $d): array
+{
+    $frageId = (int)($d['frage_id'] ?? 0);
+    $stationId = (int)($d['station_id'] ?? 0);
+    $antwort = $d['antwort'] ?? null;
+
+    $pruefen = $db->prepare('SELECT COUNT(*) FROM kz_stationen WHERE id = ? AND aktiv = 1');
+    $pruefen->execute([$stationId]);
+    if ((int)$pruefen->fetchColumn() === 0) throw new KzFehler('Station unbekannt');
+
+    // Nur Antworten annehmen, die gerade wirklich zur Auswahl stehen (kein freier Text)
+    foreach (fragenOeffentlich($db) as $f) {
+        if ($f['id'] !== $frageId || !in_array($antwort, array_column($f['antworten'], 'wert'), true)) continue;
+        $tag = (new DateTimeImmutable('now', new DateTimeZone('Europe/Berlin')))->format('Y-m-d');
+        $eintragen = $db->prepare('INSERT INTO kz_antworten (frage_id, station_id, tag, antwort) VALUES (?, ?, ?, ?)');
+        $eintragen->execute([$frageId, $stationId, $tag, $antwort]);
+        return ['ok' => true];
+    }
+    throw new KzFehler('Frage oder Antwort unbekannt');
+}
+
+// Zusammengefasst: [frage_id, station_id, Tag "2027-06-10", antwort, Anzahl]
+function antwortenLesen(PDO $db): array
+{
+    $zeilen = $db->query('SELECT frage_id, station_id, tag, antwort, COUNT(*) AS anzahl
+                          FROM kz_antworten GROUP BY frage_id, station_id, tag, antwort
+                          ORDER BY tag, frage_id')->fetchAll(PDO::FETCH_NUM);
+    return array_map(fn($z) => [(int)$z[0], (int)$z[1], (string)$z[2], (string)$z[3], (int)$z[4]], $zeilen);
+}
+
+function frageHolen(PDO $db, int $id): array
+{
+    $abfrage = $db->prepare('SELECT id, typ FROM kz_fragen WHERE id = ?');
+    $abfrage->execute([$id]);
+    $z = $abfrage->fetch(PDO::FETCH_ASSOC);
+    if (!$z) throw new KzFehler('Frage nicht gefunden.');
+    return $z;
+}
+
+function frageSpeichern(PDO $db, array $d): array
+{
+    $saeubern = fn($w, int $max) => is_string($w) ? mb_substr(trim((string)preg_replace('/\s+/u', ' ', $w)), 0, $max) : '';
+    $text = $saeubern($d['text'] ?? '', 160);
+    if ($text === '') throw new KzFehler('Bitte eine Frage eingeben.');
+
+    $typ = $d['typ'] ?? '';
+    if (!in_array($typ, ['auswahl', 'stationen'], true)) throw new KzFehler('Art der Antwort ungültig.');
+
+    $antworten = [];
+    if ($typ === 'auswahl') {
+        foreach (is_array($d['antworten'] ?? null) ? $d['antworten'] : [] as $a) {
+            $a = $saeubern($a, 60);
+            if ($a !== '') $antworten[mb_strtolower($a)] ??= $a;   // doppelte Antworten nur einmal
+        }
+        $antworten = array_values($antworten);
+        if (count($antworten) < 2 || count($antworten) > 10) throw new KzFehler('Bitte 2 bis 10 verschiedene Antworten eingeben.');
+    }
+    $json = json_encode($antworten, JSON_UNESCAPED_UNICODE);
+
+    $id = (int)($d['id'] ?? 0);
+    if ($id > 0) {
+        $alt = frageHolen($db, $id);
+        if ($alt['typ'] !== $typ) {
+            $abfrage = $db->prepare('SELECT COUNT(*) FROM kz_antworten WHERE frage_id = ?');
+            $abfrage->execute([$id]);
+            if ((int)$abfrage->fetchColumn() > 0) {
+                throw new KzFehler('Zu dieser Frage gibt es schon Antworten. Für eine andere Antwortart bitte eine neue Frage anlegen.');
+            }
+        }
+        $abfrage = $db->prepare('UPDATE kz_fragen SET text = ?, typ = ?, antworten = ? WHERE id = ?');
+        $abfrage->execute([$text, $typ, $json, $id]);
+        return ['id' => $id];
+    }
+    $platz = (int)$db->query('SELECT COALESCE(MAX(reihenfolge), 0) + 1 FROM kz_fragen')->fetchColumn();
+    $abfrage = $db->prepare('INSERT INTO kz_fragen (text, typ, antworten, reihenfolge) VALUES (?, ?, ?, ?)');
+    $abfrage->execute([$text, $typ, $json, $platz]);
+    return ['id' => (int)$db->lastInsertId()];
+}
+
+// Neue Reihenfolge: Liste aller Frage-Nummern von oben nach unten
+function fragenSortieren(PDO $db, array $d): array
+{
+    $ids = is_array($d['ids'] ?? null) ? array_values($d['ids']) : [];
+    $abfrage = $db->prepare('UPDATE kz_fragen SET reihenfolge = ? WHERE id = ?');
+    $db->beginTransaction();
+    foreach ($ids as $platz => $id) $abfrage->execute([$platz + 1, (int)$id]);
+    $db->commit();
+    return ['ok' => true];
 }

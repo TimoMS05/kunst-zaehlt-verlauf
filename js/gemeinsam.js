@@ -16,6 +16,7 @@ const KZ = (() => {
   // ---------- Cookies ----------
   const COOKIE_EINWILLIGUNG = "kz_einwilligung";   // "ja" oder "nein"
   const COOKIE_ID = "kz_id";                       // pseudonyme Besucher-Kennung
+  const COOKIE_FRAGEN = "kz_fragen";               // "ja" = schon beantwortet, "nein" = keine Lust
 
   function cookieLesen(name) {
     const teil = document.cookie.split("; ").find((c) => c.startsWith(name + "="));
@@ -65,6 +66,18 @@ const KZ = (() => {
   function widerrufen() {
     cookieLoeschen(COOKIE_EINWILLIGUNG);
     cookieLoeschen(COOKIE_ID);
+    cookieLoeschen(COOKIE_FRAGEN);
+  }
+
+  // ---------- Umfrage ----------
+  // Merkt sich nur, ob schon gefragt wurde (null, "ja" oder "nein"), nicht die Antworten
+  function umfrageStand() {
+    const w = cookieLesen(COOKIE_FRAGEN);
+    return w === "ja" || w === "nein" ? w : null;
+  }
+
+  function umfrageMerken(wert) {
+    cookieSetzen(COOKIE_FRAGEN, wert, cfg.cookieTage || 30);
   }
 
   // Kennung nur, wenn eingewilligt wurde
@@ -116,6 +129,17 @@ const KZ = (() => {
     });
   }
 
+  // Speichert eine Antwort der Umfrage. Bewusst ohne Besucher-Kennung.
+  function antwortMelden(frageId, antwort, stationId) {
+    return fetch(cfg.apiUrl, {
+      method: "POST",
+      mode: "no-cors",
+      keepalive: true,
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ aktion: "antwort", frage_id: frageId, antwort, station_id: stationId }),
+    });
+  }
+
   // ---------- Text sicher in HTML einsetzen ----------
   function html(text) {
     return String(text).replace(/[&<>"']/g, (z) =>
@@ -135,5 +159,5 @@ const KZ = (() => {
   }
 
   return { cfg, konfiguriert, einwilligung, willigeEin, lehneAb, widerrufen, besucherId,
-           lesen, senden, besuchMelden, html, stationsUrl, bildUrl };
+           umfrageStand, umfrageMerken, antwortMelden, lesen, senden, besuchMelden, html, stationsUrl, bildUrl };
 })();

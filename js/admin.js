@@ -22,6 +22,9 @@
   let stationen = [];   // {id, name, text, aktiv}
   let besuche = [];     // {id, station_id, t, besucher_id, sprache, tag, stunde, wtag}
   let waerme = [];      // Wärmebildkamera pro Station und Stunde: {station_id, t, personen, verweil, minuten, qualitaet, tag, stunde}
+  let fragen = [];      // Umfrage: {id, text, typ, antworten, aktiv} in der eingestellten Reihenfolge
+  let antworten = [];   // Umfrage: {frage_id, station_id, tag, antwort, anzahl}
+  let bearbeiteFrage = 0;
   let bearbeiteId = 0;
   let gewaehlterBesucher = null;
   let fotoNeu = null;          // zugeschnittenes Foto als Data-URL, wartet aufs Speichern
@@ -136,6 +139,9 @@
     besuche = d.besuche.map((b) => aufbereiten(b[0], b[1], b[2], b[3], b[4]));
     // Wärmebild: [station_id, Stundenbeginn in ms, Personen, Verweildauer, Messminuten, Qualität]
     waerme = (d.waerme || []).map((w) => waermeEintrag(w[0], w[1], w[2], w[3], w[4], w[5]));
+    fragen = d.fragen || [];
+    // Antworten: [frage_id, station_id, Tag, Antwort, Anzahl]
+    antworten = (d.antworten || []).map((a) => ({ frage_id: a[0], station_id: a[1], tag: a[2], antwort: a[3], anzahl: a[4] }));
   }
 
   function waermeEintrag(stationId, t, personen, verweil, minuten, qualitaet) {
@@ -243,6 +249,7 @@
     zeichneRouten(liste, rundgaenge);
     if (stroeme) { stelleTageEin(liste); zeichneKarte(); }
     zeichneEinzelne(rundgaenge);
+    zeichneFragen();
     zeichneStationen();
     zeichneQrCodes();
   }
@@ -593,6 +600,159 @@
     });
   }
 
+  // ---------- Fragen an Besucher ----------
+  function gefiltertAntworten() {
+    const von = $("von").value, bis = $("bis").value;
+    return antworten.filter((a) => (!von || a.tag >= von) && (!bis || a.tag <= bis));
+  }
+
+  const summe = (liste) => liste.reduce((s, a) => s + a.anzahl, 0);
+  const antwortText = (frage, wert) => frage.typ === "stationen" ? stationsName(Number(wert)) : wert;
+
+  function zeichneFragen() {
+    const tbody = $("u-liste");
+    tbody.innerHTML = "";
+    if (!fragen.length) {
+      const tr = el("tr"), td = el("td", "leer", "Noch keine Fragen angelegt.");
+      td.colSpan = 5;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+    }
+    fragen.forEach((f, i) => {
+      const tr = el("tr");
+      const platz = el("td");
+      const pfeile = el("div", "pfeile");
+      for (const [zeichen, richtung, name] of [["↑", -1, "nach oben"], ["↓", 1, "nach unten"]]) {
+        const knopf = el("button", "knopf leise klein-knopf", zeichen);
+        knopf.title = name;
+        knopf.setAttribute("aria-label", "„" + f.text + "“ " + name);
+        knopf.disabled = !fragen[i + richtung];
+        knopf.onclick = () => verschiebeFrage(i, i + richtung);
+        pfeile.appendChild(knopf);
+      }
+      platz.appendChild(pfeile);
+      tr.appendChild(platz);
+
+      const text = el("td");
+      text.appendChild(el("div", "", f.text));
+      text.appendChild(el("div", "klein", f.typ === "stationen" ? "Liste der Skulpturen" : f.antworten.join(" · ")));
+      tr.appendChild(text);
+
+      const status = el("td", "nur-breit");
+      status.appendChild(el("span", f.aktiv ? "etikett" : "etikett grau", f.aktiv ? "sichtbar" : "ausgeblendet"));
+      tr.appendChild(status);
+      tr.appendChild(el("td", "zahl nur-breit", zahl(summe(antworten.filter((a) => a.frage_id === f.id)))));
+
+      const td = el("td");
+      const aktionen = el("div", "aktionen");
+      const aendern = el("button", "knopf leise klein-knopf", "Ändern");
+      aendern.onclick = () => oeffneFrage(f);
+      const umschalten = el("button", "knopf leise klein-knopf", f.aktiv ? "Ausblenden" : "Anzeigen");
+      umschalten.onclick = () => aendereFragen(() => { f.aktiv = !f.aktiv; },
+        { aktion: "frage_aktiv", id: f.id, aktiv: !f.aktiv }, f.aktiv ? "Frage ausgeblendet." : "Frage ist jetzt sichtbar.");
+      aktionen.append(aendern, umschalten);
+      td.appendChild(aktionen);
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+    });
+    zeichneErgebnisse();
+  }
+
+  function zeichneErgebnisse() {
+    const ziel = $("u-ergebnisse");
+    ziel.innerHTML = "";
+    const liste = gefiltertAntworten();
+    for (const f of fragen) {
+      const eigene = liste.filter((a) => a.frage_id === f.id);
+      if (!f.aktiv && !eigene.length) continue;
+      const gesamt = summe(eigene);
+      const anzahl = new Map();
+      // Bei eigenen Antworten auch die ohne Stimmen zeigen, in der eingestellten Reihenfolge
+      if (f.typ === "auswahl") for (const a of f.antworten) anzahl.set(a, 0);
+      for (const a of eigene) anzahl.set(a.antwort, (anzahl.get(a.antwort) || 0) + a.anzahl);
+      let zeilen = [...anzahl];
+      if (f.typ === "stationen") zeilen.sort((a, b) => b[1] - a[1]);
+
+      const karte = el("div", "karte");
+      karte.appendChild(el("h2", "", f.text));
+      karte.appendChild(el("p", "klein unter", zahl(gesamt) + (gesamt === 1 ? " Antwort" : " Antworten") + (f.aktiv ? "" : " · ausgeblendet")));
+      const balken = el("div");
+      karte.appendChild(balken);
+      Diagramm.balkenListe(balken, gesamt ? zeilen.map(([wert, n]) => [antwortText(f, wert) + " (" + prozent(n, gesamt).replace(" ", "\u00a0") + ")", n]) : []);
+      ziel.appendChild(karte);
+    }
+  }
+
+  function fragenMeldung(text, art) {
+    $("u-meldung").textContent = text;
+    $("u-meldung").className = "meldung " + (art || "");
+  }
+
+  // Änderung speichern: im Demo-Modus nur auf der Seite, sonst über api.php und danach neu laden
+  async function aendereFragen(demoAenderung, anfrage, erfolg) {
+    if (demo) {
+      demoAenderung();
+    } else {
+      try {
+        await KZ.senden(Object.assign({ passwort }, anfrage));
+        await ladeDaten();
+      } catch (e) {
+        fragenMeldung("Fehler: " + e.message, "fehler");
+        return false;
+      }
+    }
+    fragenMeldung(erfolg, "ok");
+    zeichneAlles();
+    return true;
+  }
+
+  function verschiebeFrage(von, nach) {
+    const neu = [...fragen];
+    neu.splice(nach, 0, neu.splice(von, 1)[0]);
+    aendereFragen(() => { fragen = neu; }, { aktion: "fragen_reihenfolge", ids: neu.map((f) => f.id) }, "Reihenfolge gespeichert.");
+  }
+
+  function oeffneFrage(frage) {
+    bearbeiteFrage = frage ? frage.id : 0;
+    const beantwortet = Boolean(frage) && antworten.some((a) => a.frage_id === frage.id);
+    $("u-titel").textContent = frage ? "Frage ändern" : "Neue Frage";
+    $("u-text").value = frage ? frage.text : "";
+    $("u-typ").value = frage ? frage.typ : "auswahl";
+    $("u-typ").disabled = beantwortet;   // alte Antworten passen sonst nicht mehr zur Frage
+    $("u-antworten").value = frage ? frage.antworten.join("\n") : "";
+    $("u-warnung").classList.toggle("versteckt", !beantwortet);
+    zeigeAntwortFeld();
+    fragenMeldung("");
+    $("u-formular").classList.remove("versteckt");
+    $("u-text").focus();
+  }
+
+  function zeigeAntwortFeld() {
+    $("u-antworten-feld").classList.toggle("versteckt", $("u-typ").value !== "auswahl");
+  }
+
+  async function speichereFrage() {
+    const text = $("u-text").value.trim(), typ = $("u-typ").value;
+    const gesehen = new Set();
+    const liste = typ !== "auswahl" ? [] : $("u-antworten").value.split("\n").map((a) => a.trim().replace(/\s+/g, " "))
+      .filter((a) => a && !gesehen.has(a.toLowerCase()) && gesehen.add(a.toLowerCase()));
+    if (!text) { fragenMeldung("Bitte eine Frage eingeben.", "fehler"); return; }
+    if (typ === "auswahl" && (liste.length < 2 || liste.length > 10)) {
+      fragenMeldung("Bitte 2 bis 10 verschiedene Antworten eingeben, jede in einer eigenen Zeile.", "fehler");
+      return;
+    }
+    const zuLang = liste.find((a) => a.length > 60);
+    if (zuLang) { fragenMeldung("Diese Antwort ist zu lang (höchstens 60 Zeichen): " + zuLang, "fehler"); return; }
+
+    const id = bearbeiteFrage;
+    const ok = await aendereFragen(() => {
+      const f = fragen.find((x) => x.id === id);
+      if (f) Object.assign(f, { text, typ, antworten: liste });
+      else fragen.push({ id: Math.max(0, ...fragen.map((x) => x.id)) + 1, text, typ, antworten: liste, aktiv: true });
+    }, { aktion: "frage_speichern", id, text, typ, antworten: liste }, id ? "Frage gespeichert." : "Frage angelegt.");
+    if (ok) $("u-formular").classList.add("versteckt");
+  }
+
   // ---------- Stationen verwalten ----------
   function zeichneStationen() {
     const tbody = $("s-liste");
@@ -868,6 +1028,17 @@
         scans.get(w.station_id + "|" + w.tag + "|" + w.stunde) || 0, w.verweil, w.minuten, w.qualitaet]));
   }
 
+  // Umfrage: Anzahl pro Tag, Station, Frage und Antwort
+  function exportiereAntworten() {
+    const liste = gefiltertAntworten();
+    if (!liste.length) { fragenMeldung("Keine Antworten im Zeitraum."); return; }
+    const frage = new Map(fragen.map((f) => [f.id, f]));
+    ladeCsv("kunst-zaehlt_antworten" + zeitraumImNamen() + ".csv",
+      ["Datum", "Station_Nr", "Station", "Frage", "Antwort", "Anzahl"],
+      liste.filter((a) => frage.has(a.frage_id)).map((a) => [a.tag, a.station_id, stationsName(a.station_id),
+        frage.get(a.frage_id).text, antwortText(frage.get(a.frage_id), a.antwort), a.anzahl]));
+  }
+
   // ---------- QR-Codes ----------
   function qrSvg(text) {
     const qr = qrcode(0, "M");   // Größe automatisch, 15 % Fehlerkorrektur
@@ -995,6 +1166,25 @@
         }
       }
     }
+
+    // Umfrage: etwa jeder dritte Scan führt zu Antworten
+    fragen = [
+      { id: 1, text: "Mit wie vielen Personen sind Sie unterwegs?", typ: "auswahl",
+        antworten: ["Allein", "Zu zweit", "3–4 Personen", "5 oder mehr"], aktiv: true },
+      { id: 2, text: "Welche ist Ihre Lieblingsskulptur?", typ: "stationen", antworten: [], aktiv: true },
+    ];
+    const gezaehlt = new Map();
+    const stimme = (b, frageId, antwort) => {
+      const k = [b.tag, b.station_id, frageId, antwort].join("|");
+      if (!gezaehlt.has(k)) gezaehlt.set(k, { frage_id: frageId, station_id: b.station_id, tag: b.tag, antwort, anzahl: 0 });
+      gezaehlt.get(k).anzahl++;
+    };
+    for (const b of besuche) {
+      if (zufall() > 0.3) continue;
+      stimme(b, 1, fragen[0].antworten[waehle([22, 41, 27, 10])]);
+      if (zufall() < 0.8) stimme(b, 2, String(1 + waehle([32, 14, 18, 10, 9, 17])));
+    }
+    antworten = [...gezaehlt.values()];
   }
 
 
@@ -1035,6 +1225,12 @@
     passwort = "";
     location.href = "admin.html";
   };
+
+  $("u-neu").onclick = () => oeffneFrage(null);
+  $("u-abbrechen").onclick = () => $("u-formular").classList.add("versteckt");
+  $("u-speichern").onclick = speichereFrage;
+  $("u-typ").onchange = zeigeAntwortFeld;
+  $("u-export").onclick = exportiereAntworten;
 
   $("s-neu").onclick = () => oeffneFormular(null);
   $("s-abbrechen").onclick = () => $("s-formular").classList.add("versteckt");

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skulptur Projekte 2027</title>
-<link rel="stylesheet" href="css/stil.css?v=20261214">
+<link rel="stylesheet" href="css/stil.css?v=20261230">
 </head>
 <body>
   <main class="seite">
@@ -15,6 +15,7 @@
 
     <div class="fuss klein">
       <a href="index.html">Alle Stationen</a> ·
+      <span class="versteckt" id="umfrage-link"><a href="#" id="umfrage-oeffnen">Kurze Fragen beantworten</a> ·</span>
       <a href="datenschutz.html">Datenschutz und Cookies</a>
     </div>
   </main>
@@ -38,8 +39,19 @@
     </div>
   </div>
 
-  <script src="config.js?v=20261214"></script>
-  <script src="js/gemeinsam.js?v=20261214"></script>
-  <script src="js/station.js?v=20261214"></script>
+  <!-- Freiwillige Fragen, erscheinen erst nach der Entscheidung zum Cookie.
+       Die Fragen kommen aus der Datenbank (admin.html, Reiter "Fragen"). -->
+  <div class="einwilligung versteckt" id="umfrage" role="dialog" aria-labelledby="uf-titel">
+    <div class="innen">
+      <p class="klein" id="uf-stand"></p>
+      <h2 id="uf-titel" tabindex="-1"></h2>
+      <p id="uf-text"></p>
+      <div id="uf-knoepfe"></div>
+    </div>
+  </div>
+
+  <script src="config.js?v=20261230"></script>
+  <script src="js/gemeinsam.js?v=20261230"></script>
+  <script src="js/station.js?v=20261230"></script>
 </body>
 </html>

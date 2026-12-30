@@ -23,7 +23,7 @@ Wärmebild an derselben Station in denselben Stunden) und rechnet damit die Besu
 | `station.html` | Infoseite einer Skulptur, Aufruf über QR-Code: `station.html?s=3&qr=1` |
 | `index.html` | Liste aller Stationen |
 | `datenschutz.html` | Datenschutzhinweise (Entwurf) und Widerruf |
-| `admin.html` | Auswertung mit Passwort: Übersicht, Zeitverlauf, Routen, einzelne Rundgänge, Stationen, QR-Codes |
+| `admin.html` | Auswertung mit Passwort: Übersicht, Zeitverlauf, Routen, einzelne Rundgänge, Fragen, Stationen, QR-Codes |
 | `druck.html` | druckbares A4-Schild mit QR-Code |
 | `config.js` | Adresse von `api.php` und Einstellungen |
 | `server/api.php` | Schnittstelle zwischen Website und MySQL-Datenbank (kommt auf IONOS) |
@@ -76,6 +76,14 @@ herunter (Trennzeichen `;`, Dezimalkomma, öffnet direkt in Excel; in Python:
 `pandas.read_csv(datei, sep=";", decimal=",")`). Statt der Cookie-Kennung steht eine laufende
 Besuchernummer (B0001 …). CSV-Dateien nicht ins Repository legen (stehen in der `.gitignore`).
 
+### Fragen an Besucher
+
+Nach dem Datenschutz-Hinweis bietet `station.html` kurze, freiwillige Fragen an (höchstens einmal in
+30 Tagen pro Gerät). Im Admin-Panel unter „Fragen“ lassen sie sich anlegen, ändern, sortieren und
+ausblenden; dort stehen auch die Ergebnisse. Es gibt zwei Arten: eigene Antworten zum Antippen oder die
+Liste aller aktiven Stationen. Die Tabellen `kz_fragen` und `kz_antworten` legt `api.php` beim nächsten
+Admin-Login an, mit zwei Beispielfragen. Antworten werden ohne Kennung und ohne Uhrzeit gespeichert.
+
 ### ESP32-Anzeige
 
 1. In `esp32/kunstzaehlt_anzeige/` die Datei `zugangsdaten.beispiel.h` kopieren, als `zugangsdaten.h`
@@ -97,6 +105,7 @@ Besuchernummer (B0001 …). CSV-Dateien nicht ins Repository legen (stehen in de
 - Ohne Zustimmung wird nur der Aufruf gezählt (Station, Zeit, Sprachkürzel), **ohne** Kennung.
 - Mit Zustimmung kommt eine zufällige Kennung aus dem Cookie `kz_id` dazu (30 Tage gültig).
 - In der Datenbank stehen keine IP-Adressen. Ohne Admin-Passwort kann niemand Besuche lesen.
+- Antworten auf die Fragen werden ohne Kennung und nur mit dem Tag gespeichert, nicht mit Besuchen verknüpft.
 - Die Wärmebildkamera speichert und sendet keine Bilder, nur Anzahlen pro Minute.
 - Daten liegen bei IONOS in Deutschland. Den Auftragsverarbeitungsvertrag (AVV) im IONOS-Kundenbereich prüfen.
 - Vor dem echten Betrieb: Datenschutzhinweise und Einwilligungstext mit dem Datenschutzbeauftragten
