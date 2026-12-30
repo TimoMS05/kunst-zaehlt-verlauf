@@ -11,7 +11,7 @@
 //     Wer gar nichts anklickt, wird beim Verlassen ohne Kennung gezählt.
 //  4. Danach kommen die freiwilligen Fragen aus dem Admin-Panel, höchstens
 //     einmal in 30 Tagen. Die Antworten werden ohne Kennung gespeichert.
-//  5. Ganz unten: Karte mit allen Skulpturen, wird erst auf Klick geladen.
+//  5. Ganz unten: Karte mit allen Skulpturen, die aktuelle in der Mitte.
 // =====================================================================
 
 (async () => {
@@ -175,7 +175,14 @@
     orte = orte.filter((s) => typeof s.lat === "number" && typeof s.lon === "number");
     if (!orte.length) return;
     $("karten-kasten").classList.remove("versteckt");
-    $("kk-knopf").onclick = () => karteLaden(orte);
+
+    // Erst laden, wenn die Karte beim Scrollen in die Nähe kommt: spart Datenvolumen
+    const waechter = new IntersectionObserver((eintraege) => {
+      if (!eintraege.some((e) => e.isIntersecting)) return;
+      waechter.disconnect();
+      karteLaden(orte);
+    }, { rootMargin: "300px" });
+    waechter.observe($("kk-karte"));
   }
 
   function dateiLaden(tag, eigenschaften) {
@@ -188,24 +195,25 @@
   }
 
   async function karteLaden(orte) {
-    $("kk-knopf").disabled = true;
-    $("kk-fehler").classList.add("versteckt");
+    const hilfe = $("kk-hilfe");
     try {
       await Promise.all([
         dateiLaden("link", { rel: "stylesheet", href: "js/leaflet/leaflet.css" }),
         dateiLaden("script", { src: "js/leaflet/leaflet.js" }),
+        dateiLaden("script", { src: "js/protomaps/protomaps-leaflet.js" }),
       ]);
-      await dateiLaden("script", { src: "js/karte.js?v=20270101" });
+      await dateiLaden("script", { src: "js/karte.js?v=20270102" });
     } catch (e) {
-      $("kk-knopf").disabled = false;
-      $("kk-fehler").textContent = "Die Karte konnte nicht geladen werden. Bitte noch einmal versuchen.";
-      $("kk-fehler").classList.remove("versteckt");
+      $("kk-karte").classList.add("versteckt");
+      hilfe.textContent = "Die Karte konnte nicht geladen werden. Bitte die Seite neu laden.";
+      hilfe.classList.remove("versteckt");
       return;
     }
-    $("kk-vorher").classList.add("versteckt");
-    $("kk-karte").classList.remove("versteckt");
-    $("kk-hilfe").classList.toggle("versteckt", !orte.some((s) => s.id !== station.id) || !orte.some((s) => s.id === station.id));
     Karte.skulpturenKarte($("kk-karte"), orte, station.id, (id) => KZ.stationsUrl(id, false));
+    const eigeneDabei = orte.some((s) => s.id === station.id), andereDabei = orte.some((s) => s.id !== station.id);
+    hilfe.textContent = (eigeneDabei ? "Orange: diese Skulptur. " : "")
+      + (andereDabei ? "Tippen Sie auf einen blauen Punkt, um eine andere Skulptur zu öffnen." : "");
+    hilfe.classList.remove("versteckt");
   }
 
   kartenKasten();

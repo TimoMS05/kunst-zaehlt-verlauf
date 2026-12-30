@@ -86,10 +86,14 @@ Admin-Login an, mit zwei Beispielfragen. Antworten werden ohne Kennung und ohne 
 
 ### Karte für Besucher
 
-Unten auf jeder Skulptur-Seite gibt es eine Karte mit allen aktiven Stationen, die einen Standort haben
-(Admin-Panel → „Stationen“ → „Ändern“). Ein Tipp auf einen Punkt führt zur Seite der anderen Skulptur, das zählt
-nicht als Scan. Die Karte lädt erst auf Klick, weil die Kartenbilder von OpenStreetMap kommen.
-Leaflet 1.9.4 liegt dafür in `js/leaflet/`.
+Unten auf jeder Skulptur-Seite steht eine Karte: die aktuelle Skulptur in der Mitte, dazu alle aktiven
+Stationen, die einen Standort haben (Admin-Panel → „Stationen“ → „Ändern“). Ein Tipp auf einen Punkt führt zur
+Seite der anderen Skulptur, das zählt nicht als Scan.
+
+Alles liegt auf der eigenen Website, es gehen keine IP-Adressen an Kartendienste: Leaflet 1.9.4 in `js/leaflet/`,
+protomaps-leaflet 5.1.0 in `js/protomaps/` und der Kartenausschnitt in `karte/` (OpenStreetMap-Daten vom 30.12.2026,
+ODbL, aufbereitet von Protomaps). Der Ausschnitt reicht von 51,91 bis 52,01 N und 7,52 bis 7,72 O. Außerhalb davon
+bleibt der Hintergrund leer.
 
 ### ESP32-Anzeige
 

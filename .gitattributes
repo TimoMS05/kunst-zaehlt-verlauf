@@ -1,0 +1,2 @@
+# Kartendaten sind Binärdateien: Zeilenenden nie umwandeln
+*.mvt binary

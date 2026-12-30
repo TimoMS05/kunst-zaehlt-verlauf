@@ -7,8 +7,9 @@
 // 3. skulpturenKarte: Karte für Besucher auf der Seite einer Skulptur
 //
 // Die Pfeile laufen als Luftlinie, nicht entlang echter Fußwege.
-// Die Kartenkacheln kommen von OpenStreetMap. Auf den Besucherseiten wird
-// die Karte deshalb erst geladen, wenn jemand auf "Karte anzeigen" tippt.
+// Im Admin-Bereich kommen die Kartenbilder von OpenStreetMap. Die Besucherkarte
+// nutzt dagegen den Ausschnitt im Ordner "karte" auf der eigenen Website, damit
+// keine IP-Adressen von Besuchern an andere Server gehen.
 // =====================================================================
 
 const Karte = (() => {
@@ -182,14 +183,41 @@ const Karte = (() => {
   // 3. Karte für Besucher
   // ===================================================================
 
+  // Ausschnitt im Ordner "karte" (rund um Münster), Kacheln 11/… bis 15/…
+  const AUSSCHNITT = [[51.91, 7.52], [52.01, 7.72]];
+
+  function eigeneKarte(ziel) {
+    const karte = L.map(ziel, { minZoom: 12, maxZoom: 18, scrollWheelZoom: false });   // Mausrad soll die Seite scrollen
+    karte.attributionControl.setPrefix(false);
+    protomapsL.leafletLayer({
+      url: "karte/{z}/{x}/{y}.mvt", flavor: "light", lang: "de", maxDataZoom: 15,
+      bounds: AUSSCHNITT, attribution: QUELLE,
+    }).addTo(karte);
+    return karte;
+  }
+
+  // Zoomstufe, bei der die Skulptur in der Mitte steht und die drei nächsten noch zu sehen sind
+  function passenderZoom(karte, eigene, andere) {
+    if (!andere.length) return 16;
+    const nah = andere.map((s) => ({ s, m: karte.distance([eigene.lat, eigene.lon], [s.lat, s.lon]) }))
+      .sort((a, b) => a.m - b.m).slice(0, 3).map((x) => x.s);
+    const dLat = Math.max(...nah.map((s) => Math.abs(s.lat - eigene.lat)), 0.0005);
+    const dLon = Math.max(...nah.map((s) => Math.abs(s.lon - eigene.lon)), 0.0005);
+    const rahmen = L.latLngBounds([eigene.lat - dLat, eigene.lon - dLon], [eigene.lat + dLat, eigene.lon + dLon]);
+    return Math.max(14, Math.min(16, karte.getBoundsZoom(rahmen, false, L.point(40, 40))));
+  }
+
   const entfernung = (m) => m < 1000 ? "ca. " + Math.max(10, Math.round(m / 10) * 10) + " m"
     : "ca. " + (m / 1000).toFixed(1).replace(".", ",") + " km";
 
   // orte = [{id, name, lat, lon}], eigeneId = Skulptur der aktuellen Seite, adresse(id) = Link zur Seite
   function skulpturenKarte(ziel, orte, eigeneId, adresse) {
-    const karte = neueKarte(ziel);
-    karte.scrollWheelZoom.disable();   // sonst bleibt man beim Scrollen der Seite in der Karte hängen
+    const karte = eigeneKarte(ziel);
     const eigene = orte.find((s) => s.id === eigeneId);
+
+    // Ausschnitt: die Skulptur dieser Seite in der Mitte. Hat sie keinen Standort, alle anderen zeigen.
+    if (eigene) karte.setView([eigene.lat, eigene.lon], passenderZoom(karte, eigene, orte.filter((s) => s !== eigene)));
+    else karte.fitBounds(L.latLngBounds(orte.map((s) => [s.lat, s.lon])), { padding: [36, 36], maxZoom: 16 });
 
     // Die eigene Skulptur zuletzt, damit sie oben liegt
     for (const s of [...orte].sort((a, b) => (a.id === eigeneId) - (b.id === eigeneId))) {
@@ -203,9 +231,6 @@ const Karte = (() => {
             + '<a href="' + html(adresse(s.id)) + '">Skulptur ansehen</a>'))
         .addTo(karte);
     }
-
-    if (orte.length > 1) karte.fitBounds(L.latLngBounds(orte.map((s) => [s.lat, s.lon])), { padding: [36, 36], maxZoom: 16 });
-    else karte.setView([orte[0].lat, orte[0].lon], 16);
   }
 
   return { verfuegbar, ortWaehler, stroemeKarte, skulpturenKarte };
