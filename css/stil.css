@@ -44,6 +44,12 @@ a { color: var(--blau); }
 }
 .fuss { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--linie); }
 
+/* Fragen zum Besuch, unten auf der Seite einer Skulptur */
+.fragen-kasten { margin-top: 36px; padding: 16px; background: var(--blau-hell); border-radius: 10px; }
+.fragen-kasten h2 { font-size: 1.05em; margin: 0 0 6px; }
+.fragen-kasten p { margin: 0 0 12px; font-size: 0.92em; }
+.fragen-kasten p:last-of-type:has(+ .versteckt) { margin-bottom: 0; }
+
 .stationsliste a {
   display: block; padding: 14px 16px; margin-bottom: 10px;
   border: 1px solid var(--linie); border-radius: 10px;

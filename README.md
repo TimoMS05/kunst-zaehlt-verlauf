@@ -79,7 +79,7 @@ Besuchernummer (B0001 …). CSV-Dateien nicht ins Repository legen (stehen in de
 ### Fragen an Besucher
 
 Nach dem Datenschutz-Hinweis bietet `station.html` kurze, freiwillige Fragen an (höchstens einmal in
-30 Tagen pro Gerät). Im Admin-Panel unter „Fragen“ lassen sie sich anlegen, ändern, sortieren und
+30 Tagen pro Gerät). Unten auf der Seite führt der Kasten „Fragen zu Ihrem Besuch“ jederzeit dorthin. Im Admin-Panel unter „Fragen“ lassen sie sich anlegen, ändern, sortieren und
 ausblenden; dort stehen auch die Ergebnisse. Es gibt zwei Arten: eigene Antworten zum Antippen oder die
 Liste aller aktiven Stationen. Die Tabellen `kz_fragen` und `kz_antworten` legt `api.php` beim nächsten
 Admin-Login an, mit zwei Beispielfragen. Antworten werden ohne Kennung und ohne Uhrzeit gespeichert.

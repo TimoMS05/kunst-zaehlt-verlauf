@@ -64,6 +64,7 @@
 
   function hinweisSchliessen() {
     $("einwilligung").classList.add("versteckt");
+    document.body.style.paddingBottom = "";
   }
 
   $("ew-ja").onclick = () => { KZ.willigeEin(); hinweisSchliessen(); melden(false); umfrageAnbieten(); };
@@ -99,16 +100,33 @@
     $("umfrage").classList.add("versteckt");
   }
 
-  // Lädt die Fragen und bietet sie an. Wer schon gefragt wurde, sieht nur noch den Link unten
-  // auf der Seite (nach "Nein, danke") oder gar nichts mehr (nach dem Beantworten).
-  async function umfrageAnbieten() {
-    if (!station || KZ.umfrageStand() === "ja") return;
-    if (!fragen) {
-      try { fragen = await KZ.lesen({ aktion: "fragen" }); } catch (e) { return; }   // dann eben ohne Fragen
+  // Lädt die Fragen einmal pro Seitenaufruf. Ergebnis: true, wenn es welche gibt.
+  let laden = null;
+  function fragenLaden() {
+    if (!laden) {
+      laden = station ? KZ.lesen({ aktion: "fragen" }).then((liste) => {
+        fragen = Array.isArray(liste) ? liste : [];
+        return fragen.length > 0;
+      }).catch(() => false) : Promise.resolve(false);   // Fehler: dann eben ohne Fragen
     }
-    if (!Array.isArray(fragen) || !fragen.length) return;
-    $("umfrage-link").classList.remove("versteckt");
-    if (KZ.umfrageStand() === null) umfrageStarten();
+    return laden;
+  }
+
+  // Bietet die Fragen nach der Cookie-Entscheidung an, aber nur, wenn noch nie gefragt wurde
+  async function umfrageAnbieten() {
+    if (await fragenLaden() && KZ.umfrageStand() === null) umfrageStarten();
+  }
+
+  // Kasten unten auf der Seite: bleibt immer stehen, nach dem Beantworten nur noch mit einem Dank
+  async function zeigeKasten() {
+    if (!await fragenLaden()) return;
+    const fertig = KZ.umfrageStand() === "ja";
+    $("fk-text").textContent = fertig ? "Vielen Dank, Sie haben die Fragen schon beantwortet."
+      : "„" + fragen[0].text + "“ " + (fragen.length === 1 ? "Ein Tipp genügt."
+        : "Das ist eine von " + fragen.length + " kurzen Fragen.")
+        + " Freiwillig, ohne Namen und ohne Kennung.";
+    $("fk-knopf").classList.toggle("versteckt", fertig);
+    $("fragen-kasten").classList.remove("versteckt");
   }
 
   function umfrageStarten() {
@@ -126,7 +144,7 @@
     const frage = fragen[nr];
     const weiter = () => {
       KZ.umfrageMerken("ja");                       // ab der ersten Antwort nicht noch einmal fragen
-      $("umfrage-link").classList.add("versteckt");
+      zeigeKasten();
       zeigeFrage(nr + 1);
     };
     umfrageInhalt(fragen.length > 1 ? "Frage " + (nr + 1) + " von " + fragen.length : "", frage.text, "");
@@ -145,10 +163,15 @@
     umfrageKnoepfe([["Schließen", "knopf", umfrageSchliessen]], false);
   }
 
-  $("umfrage-oeffnen").onclick = (e) => { e.preventDefault(); umfrageStarten(); };
+  $("fk-knopf").onclick = () => zeigeFrage(0);
+  zeigeKasten();
 
   if (KZ.einwilligung() === null) {
-    if (station) $("einwilligung").classList.remove("versteckt");
+    if (station) {
+      $("einwilligung").classList.remove("versteckt");
+      // Platz schaffen, damit man auch hinter dem Hinweis bis ganz nach unten scrollen kann
+      document.body.style.paddingBottom = $("einwilligung").offsetHeight + "px";
+    }
   } else {
     if (KZ.einwilligung() === "ja") KZ.willigeEin();   // Laufzeit des Cookies verlängern
     melden(false);
