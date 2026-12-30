@@ -11,7 +11,8 @@
 //     Wer gar nichts anklickt, wird beim Verlassen ohne Kennung gezählt.
 //  4. Danach kommen die freiwilligen Fragen aus dem Admin-Panel, an jeder
 //     Skulptur einmal in 30 Tagen. Die Antworten werden ohne Kennung gespeichert.
-//  5. Ganz unten: Karte mit allen Skulpturen, die aktuelle in der Mitte.
+//  5. Stempelkarte (js/stempel.js): Stempel gibt es nur nach einem Scan.
+//  6. Karte mit allen Skulpturen, die aktuelle in der Mitte.
 // =====================================================================
 
 (async () => {
@@ -71,6 +72,15 @@
   $("ew-ja").onclick = () => { KZ.willigeEin(); hinweisSchliessen(); melden(false); umfrageAnbieten(); };
   $("ew-nein").onclick = () => { KZ.lehneAb(); hinweisSchliessen(); melden(false); umfrageAnbieten(); };
 
+  // ---------- Stempelkarte ----------
+  // Alle aktiven Stationen, einmal laden für Stempelkarte und Karte
+  const alleStationen = station ? KZ.lesen({ aktion: "stationen" }).catch(() => []) : Promise.resolve([]);
+
+  // Fertig, wenn keine Schluss-Animation (mehr) läuft: Erst danach kommen die Fragen
+  const stempelFertig = alleStationen.then((orte) => Stempel.starten({
+    ziel: $("stempelkarte"), stand: $("stempel-stand"), orte, stationId, gescannt: vonQr,
+  })).catch(() => { /* dann eben ohne Stempelkarte */ });
+
   // ---------- Umfrage ----------
   let fragen = null;   // [{id, text, antworten: [{wert, text}]}], wird erst bei Bedarf geladen
 
@@ -116,6 +126,7 @@
   // Bietet die Fragen nach der Cookie-Entscheidung an: an jeder Skulptur einmal,
   // aber nicht mehr, wenn jemand einmal "Nein, danke" gewählt hat
   async function umfrageAnbieten() {
+    await stempelFertig;
     if (await fragenLaden() && KZ.umfrageStand(station.id) === null) umfrageStarten();
   }
 
@@ -171,9 +182,7 @@
   // ---------- Karte mit allen Skulpturen ----------
   async function kartenKasten() {
     if (!station) return;
-    let orte;
-    try { orte = await KZ.lesen({ aktion: "stationen" }); } catch (e) { return; }   // dann eben ohne Karte
-    orte = orte.filter((s) => typeof s.lat === "number" && typeof s.lon === "number");
+    const orte = (await alleStationen).filter((s) => typeof s.lat === "number" && typeof s.lon === "number");
     if (!orte.length) return;
     $("karten-kasten").classList.remove("versteckt");
 

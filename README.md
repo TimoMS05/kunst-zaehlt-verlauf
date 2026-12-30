@@ -84,9 +84,16 @@ ausblenden; dort stehen auch die Ergebnisse. Es gibt zwei Arten: eigene Antworte
 Liste aller aktiven Stationen. Die Tabellen `kz_fragen` und `kz_antworten` legt `api.php` beim nächsten
 Admin-Login an, mit zwei Beispielfragen. Antworten werden ohne Kennung und ohne Uhrzeit gespeichert.
 
+### Stempelkarte
+
+Besucher können auf der Startseite oder einer Skulptur-Seite eine Stempelkarte starten. Danach gibt jeder Scan
+eines QR-Codes (`qr=1`) einen Stempel, einmal pro Skulptur. Wer alle aktiven Stationen hat, sieht eine Animation. Die Karte
+steht nur im Browser des Besuchers (`localStorage`, `kz_stempel`), der Server erfährt davon nichts.
+Vorführen ohne Scannen: `index.html?stempel=demo` (speichert nichts).
+
 ### Karte für Besucher
 
-Unten auf jeder Skulptur-Seite steht eine Karte: die aktuelle Skulptur in der Mitte, dazu alle aktiven
+Auf jeder Skulptur-Seite steht zwischen Stempelkarte und Fragen eine Karte: die aktuelle Skulptur in der Mitte, dazu alle aktiven
 Stationen, die einen Standort haben (Admin-Panel → „Stationen“ → „Ändern“). Ein Tipp auf einen Punkt führt zur
 Seite der anderen Skulptur, das zählt nicht als Scan.
 

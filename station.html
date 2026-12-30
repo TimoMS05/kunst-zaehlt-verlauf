@@ -4,27 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skulptur Projekte 2027</title>
-<link rel="stylesheet" href="css/stil.css?v=20270103">
+<link rel="stylesheet" href="css/stil.css?v=20270104">
 </head>
 <body>
   <main class="seite">
     <p class="klein" id="oben">Skulptur Projekte 2027</p>
     <h1 id="name">Lade …</h1>
+    <button class="stempel-stand versteckt" id="stempel-stand" type="button"></button>
     <img class="foto versteckt" id="foto" alt="">
     <div class="text" id="text"></div>
 
-    <!-- Fragen zum Besuch: immer erreichbar, auch ohne das Angebot nach dem Datenschutz-Hinweis -->
-    <section class="fragen-kasten versteckt" id="fragen-kasten" aria-labelledby="fk-titel">
-      <h2 id="fk-titel">Fragen zu Ihrem Besuch</h2>
-      <p id="fk-text"></p>
-      <button class="knopf" id="fk-knopf" type="button">Fragen beantworten</button>
-    </section>
+    <!-- Stempelkarte: steht nur auf dem Gerät, siehe js/stempel.js -->
+    <section class="stempelkarte versteckt" id="stempelkarte"></section>
 
     <!-- Karte: liegt komplett auf der eigenen Website (Ordner karte), lädt beim Herunterscrollen -->
     <section class="karten-kasten versteckt" id="karten-kasten" aria-labelledby="kk-titel">
       <h2 id="kk-titel">Wo stehen die Skulpturen?</h2>
       <div class="landkarte besucher" id="kk-karte"></div>
       <p class="klein versteckt" id="kk-hilfe"></p>
+    </section>
+
+    <!-- Fragen zum Besuch: immer erreichbar, auch ohne das Angebot nach dem Datenschutz-Hinweis -->
+    <section class="fragen-kasten versteckt" id="fragen-kasten" aria-labelledby="fk-titel">
+      <h2 id="fk-titel">Fragen zu Ihrem Besuch</h2>
+      <p id="fk-text"></p>
+      <button class="knopf" id="fk-knopf" type="button">Fragen beantworten</button>
     </section>
 
     <div class="fuss klein">
@@ -63,8 +67,9 @@
     </div>
   </div>
 
-  <script src="config.js?v=20270103"></script>
-  <script src="js/gemeinsam.js?v=20270103"></script>
-  <script src="js/station.js?v=20270103"></script>
+  <script src="config.js?v=20270104"></script>
+  <script src="js/gemeinsam.js?v=20270104"></script>
+  <script src="js/stempel.js?v=20270104"></script>
+  <script src="js/station.js?v=20270104"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skulptur Projekte 2027</title>
-<link rel="stylesheet" href="css/stil.css?v=20261230">
+<link rel="stylesheet" href="css/stil.css?v=20270104">
 </head>
 <body>
   <main class="seite">
@@ -13,14 +13,17 @@
     <p>Wähle eine Skulptur, um mehr über sie zu erfahren.</p>
     <div class="stationsliste" id="liste"><p class="klein">Lade Stationen …</p></div>
 
+    <section class="stempelkarte versteckt" id="stempelkarte"></section>
+
     <div class="fuss klein">
       <a href="datenschutz.html">Datenschutz und Cookies</a> ·
       <a href="admin.html">Admin</a>
     </div>
   </main>
 
-  <script src="config.js?v=20261230"></script>
-  <script src="js/gemeinsam.js?v=20261230"></script>
+  <script src="config.js?v=20270104"></script>
+  <script src="js/gemeinsam.js?v=20270104"></script>
+  <script src="js/stempel.js?v=20270104"></script>
   <script>
     // Liste aller aktiven Stationen. Von hier aus wird nichts gezählt.
     (async () => {
@@ -34,6 +37,9 @@
         liste.innerHTML = stationen.length
           ? stationen.map((s) => '<a href="station.html?s=' + s.id + '">' + KZ.html(s.name) + "</a>").join("")
           : '<p class="klein">Noch keine Stationen.</p>';
+        // index.html?stempel=demo führt die volle Karte mit Animation vor, ohne etwas zu speichern
+        const demo = new URLSearchParams(location.search).get("stempel") === "demo";
+        Stempel.starten({ ziel: document.getElementById("stempelkarte"), orte: stationen, demo });
       } catch (e) {
         liste.innerHTML = '<p class="klein">Keine Verbindung. Bitte später noch einmal versuchen.</p>';
       }
