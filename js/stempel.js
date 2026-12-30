@@ -139,7 +139,7 @@ const Stempel = (() => {
           if (!schreiben({})) { hinweis("Ihr Browser erlaubt hier kein Speichern, zum Beispiel in einem privaten Fenster."); return; }
           ablauf();
         }));
-        ziel.appendChild(el("p", "klein", "Die Karte wird nur auf Ihrem Gerät gespeichert. Wir bekommen sie nicht zu sehen."));
+        ziel.appendChild(el("p", "klein", "Ihre Stempel werden nur auf Ihrem Handy gespeichert und nicht an uns übertragen."));
       } else {
         if (stationId !== null && !karte[stationId]) hinweis("Den Stempel für diese Skulptur bekommen Sie, wenn Sie den QR-Code vor Ort scannen.");
         const unten = el("div", "stempel-unten");
