@@ -50,6 +50,12 @@ a { color: var(--blau); }
 .fragen-kasten p { margin: 0 0 12px; font-size: 0.92em; }
 .fragen-kasten p:last-of-type:has(+ .versteckt) { margin-bottom: 0; }
 
+/* Karte mit allen Skulpturen */
+.karten-kasten { margin-top: 28px; }
+.karten-kasten h2 { font-size: 1.05em; margin: 0 0 6px; }
+.karten-kasten p { margin: 0 0 12px; font-size: 0.92em; }
+.karten-kasten .landkarte + p { margin-top: 8px; }
+
 .stationsliste a {
   display: block; padding: 14px 16px; margin-bottom: 10px;
   border: 1px solid var(--linie); border-radius: 10px;
@@ -195,6 +201,7 @@ table.liste th { font-size: 0.76em; color: var(--grau); font-weight: 600; text-t
 /* Karten (Leaflet). Eigener Stapel, damit die Karte nicht über dem Seitenkopf liegt. */
 .landkarte { height: 560px; border: 1px solid var(--linie); border-radius: 8px; position: relative; z-index: 0; background: var(--hg); }
 .landkarte.klein { height: 260px; }
+.landkarte.besucher { height: 340px; }
 /* Hintergrund blass und grau, damit Kreise und Pfeile hervorstechen */
 #k-karte .leaflet-tile-pane { filter: grayscale(1); opacity: 0.55; }
 .karten-regler { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }

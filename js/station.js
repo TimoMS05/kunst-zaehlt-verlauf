@@ -11,6 +11,7 @@
 //     Wer gar nichts anklickt, wird beim Verlassen ohne Kennung gezählt.
 //  4. Danach kommen die freiwilligen Fragen aus dem Admin-Panel, höchstens
 //     einmal in 30 Tagen. Die Antworten werden ohne Kennung gespeichert.
+//  5. Ganz unten: Karte mit allen Skulpturen, wird erst auf Klick geladen.
 // =====================================================================
 
 (async () => {
@@ -165,6 +166,49 @@
 
   $("fk-knopf").onclick = () => zeigeFrage(0);
   zeigeKasten();
+
+  // ---------- Karte mit allen Skulpturen ----------
+  async function kartenKasten() {
+    if (!station) return;
+    let orte;
+    try { orte = await KZ.lesen({ aktion: "stationen" }); } catch (e) { return; }   // dann eben ohne Karte
+    orte = orte.filter((s) => typeof s.lat === "number" && typeof s.lon === "number");
+    if (!orte.length) return;
+    $("karten-kasten").classList.remove("versteckt");
+    $("kk-knopf").onclick = () => karteLaden(orte);
+  }
+
+  function dateiLaden(tag, eigenschaften) {
+    return new Promise((ok, fehler) => {
+      const e = Object.assign(document.createElement(tag), eigenschaften);
+      e.onload = ok;
+      e.onerror = () => { e.remove(); fehler(new Error("nicht geladen")); };
+      document.head.appendChild(e);
+    });
+  }
+
+  async function karteLaden(orte) {
+    $("kk-knopf").disabled = true;
+    $("kk-fehler").classList.add("versteckt");
+    try {
+      await Promise.all([
+        dateiLaden("link", { rel: "stylesheet", href: "js/leaflet/leaflet.css" }),
+        dateiLaden("script", { src: "js/leaflet/leaflet.js" }),
+      ]);
+      await dateiLaden("script", { src: "js/karte.js?v=20270101" });
+    } catch (e) {
+      $("kk-knopf").disabled = false;
+      $("kk-fehler").textContent = "Die Karte konnte nicht geladen werden. Bitte noch einmal versuchen.";
+      $("kk-fehler").classList.remove("versteckt");
+      return;
+    }
+    $("kk-vorher").classList.add("versteckt");
+    $("kk-karte").classList.remove("versteckt");
+    $("kk-hilfe").classList.toggle("versteckt", !orte.some((s) => s.id !== station.id) || !orte.some((s) => s.id === station.id));
+    Karte.skulpturenKarte($("kk-karte"), orte, station.id, (id) => KZ.stationsUrl(id, false));
+  }
+
+  kartenKasten();
 
   if (KZ.einwilligung() === null) {
     if (station) {

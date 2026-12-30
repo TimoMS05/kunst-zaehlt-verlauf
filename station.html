@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skulptur Projekte 2027</title>
-<link rel="stylesheet" href="css/stil.css?v=20261231">
+<link rel="stylesheet" href="css/stil.css?v=20270101">
 </head>
 <body>
   <main class="seite">
@@ -18,6 +18,21 @@
       <h2 id="fk-titel">Fragen zu Ihrem Besuch</h2>
       <p id="fk-text"></p>
       <button class="knopf" id="fk-knopf" type="button">Fragen beantworten</button>
+    </section>
+
+    <!-- Karte: wird erst nach dem Klick geladen, weil dabei die IP-Adresse an OpenStreetMap geht -->
+    <section class="karten-kasten versteckt" id="karten-kasten" aria-labelledby="kk-titel">
+      <h2 id="kk-titel">Wo stehen die Skulpturen?</h2>
+      <div id="kk-vorher">
+        <p>Auf der Karte sehen Sie, wo die Skulpturen in Münster stehen. Sie kommt von OpenStreetMap.
+          Wenn Sie sie laden, wird Ihre IP-Adresse dorthin übermittelt.
+          <a href="datenschutz.html">Datenschutzhinweise</a></p>
+        <button class="knopf" id="kk-knopf" type="button">Karte anzeigen</button>
+      </div>
+      <div class="landkarte besucher versteckt" id="kk-karte"></div>
+      <p class="klein versteckt" id="kk-hilfe">Orange: diese Skulptur. Tippen Sie auf einen blauen Punkt, um eine
+        andere Skulptur zu öffnen.</p>
+      <p class="klein versteckt" id="kk-fehler" role="status"></p>
     </section>
 
     <div class="fuss klein">
@@ -56,8 +71,8 @@
     </div>
   </div>
 
-  <script src="config.js?v=20261231"></script>
-  <script src="js/gemeinsam.js?v=20261231"></script>
-  <script src="js/station.js?v=20261231"></script>
+  <script src="config.js?v=20270101"></script>
+  <script src="js/gemeinsam.js?v=20270101"></script>
+  <script src="js/station.js?v=20270101"></script>
 </body>
 </html>

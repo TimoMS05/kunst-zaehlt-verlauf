@@ -1,12 +1,14 @@
 // =====================================================================
-// karte.js – Karten für die Auswertung (Leaflet + OpenStreetMap)
+// karte.js – Karten (Leaflet + OpenStreetMap)
 // ---------------------------------------------------------------------
 // 1. ortWaehler:   kleine Karte im Stationsformular, ein Klick setzt den Ort
 // 2. stroemeKarte: Besucherströme – Kreise an den Stationen (Anzahl Scans)
 //                  und gebogene Pfeile zwischen den Stationen (Anzahl Personen)
+// 3. skulpturenKarte: Karte für Besucher auf der Seite einer Skulptur
 //
 // Die Pfeile laufen als Luftlinie, nicht entlang echter Fußwege.
-// Die Kartenkacheln kommen von OpenStreetMap (nur im Admin-Bereich).
+// Die Kartenkacheln kommen von OpenStreetMap. Auf den Besucherseiten wird
+// die Karte deshalb erst geladen, wenn jemand auf "Karte anzeigen" tippt.
 // =====================================================================
 
 const Karte = (() => {
@@ -16,6 +18,7 @@ const Karte = (() => {
 
   const FARBE_KREIS = "#1d4e89";
   const FARBE_PFEIL = "#d9822b";
+  const FARBE_HIER = "#b8560f";   // dunkleres Orange: weiße Zahl bleibt gut lesbar
 
   function verfuegbar() { return typeof L !== "undefined"; }
 
@@ -174,5 +177,36 @@ const Karte = (() => {
     };
   }
 
-  return { verfuegbar, ortWaehler, stroemeKarte };
+
+  // ===================================================================
+  // 3. Karte für Besucher
+  // ===================================================================
+
+  const entfernung = (m) => m < 1000 ? "ca. " + Math.max(10, Math.round(m / 10) * 10) + " m"
+    : "ca. " + (m / 1000).toFixed(1).replace(".", ",") + " km";
+
+  // orte = [{id, name, lat, lon}], eigeneId = Skulptur der aktuellen Seite, adresse(id) = Link zur Seite
+  function skulpturenKarte(ziel, orte, eigeneId, adresse) {
+    const karte = neueKarte(ziel);
+    karte.scrollWheelZoom.disable();   // sonst bleibt man beim Scrollen der Seite in der Karte hängen
+    const eigene = orte.find((s) => s.id === eigeneId);
+
+    // Die eigene Skulptur zuletzt, damit sie oben liegt
+    for (const s of [...orte].sort((a, b) => (a.id === eigeneId) - (b.id === eigeneId))) {
+      const hier = s.id === eigeneId;
+      const weit = eigene && !hier ? karte.distance([eigene.lat, eigene.lon], [s.lat, s.lon]) : null;
+      L.circleMarker([s.lat, s.lon], { radius: hier ? 17 : 14, color: "#fff", weight: 3,
+                                       fillColor: hier ? FARBE_HIER : FARBE_KREIS, fillOpacity: 1 })
+        .bindTooltip(String(s.id), { permanent: true, direction: "center", className: "karte-nr" })
+        .bindPopup("<b>" + html(s.name) + "</b><br>" + (hier ? "Diese Skulptur"
+          : (weit !== null ? entfernung(weit) + " Luftlinie<br>" : "")
+            + '<a href="' + html(adresse(s.id)) + '">Skulptur ansehen</a>'))
+        .addTo(karte);
+    }
+
+    if (orte.length > 1) karte.fitBounds(L.latLngBounds(orte.map((s) => [s.lat, s.lon])), { padding: [36, 36], maxZoom: 16 });
+    else karte.setView([orte[0].lat, orte[0].lon], 16);
+  }
+
+  return { verfuegbar, ortWaehler, stroemeKarte, skulpturenKarte };
 })();

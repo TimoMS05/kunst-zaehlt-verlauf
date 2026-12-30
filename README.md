@@ -84,6 +84,13 @@ ausblenden; dort stehen auch die Ergebnisse. Es gibt zwei Arten: eigene Antworte
 Liste aller aktiven Stationen. Die Tabellen `kz_fragen` und `kz_antworten` legt `api.php` beim nächsten
 Admin-Login an, mit zwei Beispielfragen. Antworten werden ohne Kennung und ohne Uhrzeit gespeichert.
 
+### Karte für Besucher
+
+Unten auf jeder Skulptur-Seite gibt es eine Karte mit allen aktiven Stationen, die einen Standort haben
+(Admin-Panel → „Stationen“ → „Ändern“). Ein Tipp auf einen Punkt führt zur Seite der anderen Skulptur, das zählt
+nicht als Scan. Die Karte lädt erst auf Klick, weil die Kartenbilder von OpenStreetMap kommen.
+Leaflet 1.9.4 liegt dafür in `js/leaflet/`.
+
 ### ESP32-Anzeige
 
 1. In `esp32/kunstzaehlt_anzeige/` die Datei `zugangsdaten.beispiel.h` kopieren, als `zugangsdaten.h`

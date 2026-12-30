@@ -7,7 +7,7 @@
 // Die Tabellen legt das Skript beim ersten Admin-Login selbst an.
 //
 // GET (öffentlich):
-//   api.php?aktion=stationen       -> aktive Stationen [{id, name}]
+//   api.php?aktion=stationen       -> aktive Stationen [{id, name, lat, lon}] (Standort oder null)
 //   api.php?aktion=station&id=3    -> eine Station {id, name, text, bild} oder null
 //                                     (bild = Versionsnummer des Fotos oder null)
 //   api.php?aktion=bild&id=3       -> das Foto der Station (JPEG)
@@ -76,8 +76,12 @@ try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $aktion = $_GET['aktion'] ?? '';
         if ($aktion === 'stationen') {
-            $zeilen = $db->query('SELECT id, name FROM kz_stationen WHERE aktiv = 1 ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
-            antworte(array_map(fn($z) => ['id' => (int)$z['id'], 'name' => $z['name']], $zeilen));
+            $zeilen = $db->query('SELECT id, name, lat, lon FROM kz_stationen WHERE aktiv = 1 ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+            antworte(array_map(fn($z) => [
+                'id' => (int)$z['id'], 'name' => $z['name'],
+                'lat' => $z['lat'] === null ? null : (float)$z['lat'],
+                'lon' => $z['lon'] === null ? null : (float)$z['lon'],
+            ], $zeilen));
         }
         if ($aktion === 'station') {
             $abfrage = $db->prepare('SELECT id, name, text FROM kz_stationen WHERE aktiv = 1 AND id = ?');
