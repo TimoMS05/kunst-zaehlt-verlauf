@@ -16,7 +16,7 @@ const KZ = (() => {
   // ---------- Cookies ----------
   const COOKIE_EINWILLIGUNG = "kz_einwilligung";   // "ja" oder "nein"
   const COOKIE_ID = "kz_id";                       // pseudonyme Besucher-Kennung
-  const COOKIE_FRAGEN = "kz_fragen";               // "ja" = schon beantwortet, "nein" = keine Lust
+  const COOKIE_FRAGEN = "kz_fragen";               // z. B. "2.4" = bei Station 2 und 4 beantwortet, "nein" = keine Lust
 
   function cookieLesen(name) {
     const teil = document.cookie.split("; ").find((c) => c.startsWith(name + "="));
@@ -70,14 +70,22 @@ const KZ = (() => {
   }
 
   // ---------- Umfrage ----------
-  // Merkt sich nur, ob schon gefragt wurde (null, "ja" oder "nein"), nicht die Antworten
-  function umfrageStand() {
-    const w = cookieLesen(COOKIE_FRAGEN);
-    return w === "ja" || w === "nein" ? w : null;
+  // Merkt sich nur, bei welchen Stationen schon geantwortet wurde, nicht die Antworten.
+  // Das Cookie enthält Stationsnummern und evtl. "nein", getrennt durch Punkte.
+  function umfrageEintraege() {
+    return (cookieLesen(COOKIE_FRAGEN) || "").split(".").filter((e) => e === "nein" || /^\d+$/.test(e));
   }
 
-  function umfrageMerken(wert) {
-    cookieSetzen(COOKIE_FRAGEN, wert, cfg.cookieTage || 30);
+  // "ja" = hier schon beantwortet, "nein" = möchte nicht gefragt werden (gilt überall), null = noch offen
+  function umfrageStand(stationId) {
+    const e = umfrageEintraege();
+    return e.includes(String(stationId)) ? "ja" : e.includes("nein") ? "nein" : null;
+  }
+
+  // eintrag = Stationsnummer (dort beantwortet) oder "nein"
+  function umfrageMerken(eintrag) {
+    const e = new Set(umfrageEintraege()).add(String(eintrag));
+    cookieSetzen(COOKIE_FRAGEN, [...e].join("."), cfg.cookieTage || 30);
   }
 
   // Kennung nur, wenn eingewilligt wurde

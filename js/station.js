@@ -9,8 +9,8 @@
 //       - "Zustimmen": mit pseudonymer Besucher-Kennung (für den Verlauf)
 //       - "Ablehnen":  ohne Kennung (nur Zählung)
 //     Wer gar nichts anklickt, wird beim Verlassen ohne Kennung gezählt.
-//  4. Danach kommen die freiwilligen Fragen aus dem Admin-Panel, höchstens
-//     einmal in 30 Tagen. Die Antworten werden ohne Kennung gespeichert.
+//  4. Danach kommen die freiwilligen Fragen aus dem Admin-Panel, an jeder
+//     Skulptur einmal in 30 Tagen. Die Antworten werden ohne Kennung gespeichert.
 //  5. Ganz unten: Karte mit allen Skulpturen, die aktuelle in der Mitte.
 // =====================================================================
 
@@ -113,16 +113,17 @@
     return laden;
   }
 
-  // Bietet die Fragen nach der Cookie-Entscheidung an, aber nur, wenn noch nie gefragt wurde
+  // Bietet die Fragen nach der Cookie-Entscheidung an: an jeder Skulptur einmal,
+  // aber nicht mehr, wenn jemand einmal "Nein, danke" gewählt hat
   async function umfrageAnbieten() {
-    if (await fragenLaden() && KZ.umfrageStand() === null) umfrageStarten();
+    if (await fragenLaden() && KZ.umfrageStand(station.id) === null) umfrageStarten();
   }
 
   // Kasten unten auf der Seite: bleibt immer stehen, nach dem Beantworten nur noch mit einem Dank
   async function zeigeKasten() {
     if (!await fragenLaden()) return;
-    const fertig = KZ.umfrageStand() === "ja";
-    $("fk-text").textContent = fertig ? "Vielen Dank, Sie haben die Fragen schon beantwortet."
+    const fertig = KZ.umfrageStand(station.id) === "ja";
+    $("fk-text").textContent = fertig ? "Vielen Dank, Sie haben die Fragen bei dieser Skulptur schon beantwortet."
       : "„" + fragen[0].text + "“ " + (fragen.length === 1 ? "Ein Tipp genügt."
         : "Das ist eine von " + fragen.length + " kurzen Fragen.")
         + " Freiwillig, ohne Namen und ohne Kennung.";
@@ -144,7 +145,7 @@
     if (nr >= fragen.length) { umfrageEnde(); return; }
     const frage = fragen[nr];
     const weiter = () => {
-      KZ.umfrageMerken("ja");                       // ab der ersten Antwort nicht noch einmal fragen
+      KZ.umfrageMerken(station.id);                 // ab der ersten Antwort hier nicht noch einmal fragen
       zeigeKasten();
       zeigeFrage(nr + 1);
     };
